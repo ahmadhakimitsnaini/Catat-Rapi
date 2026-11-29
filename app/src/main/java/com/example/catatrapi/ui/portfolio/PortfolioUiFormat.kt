@@ -1,0 +1,77 @@
+package com.example.catatrapi.ui.portfolio
+
+import com.example.catatrapi.domain.model.Portfolio
+import com.example.catatrapi.domain.model.PriceSource
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+
+private val ID_LOCALE: Locale = Locale.forLanguageTag("id-ID")
+
+/**
+ * Memformat kuantitas desimal `BigDecimal` untuk tampilan Bahasa Indonesia
+ * (misal `0.0025` -> `"0,0025"`, `10.000` -> `"10"`, `1250.5` -> `"1.250,5"`).
+ */
+internal fun formatAssetQuantity(quantity: BigDecimal, maxFractionDigits: Int = 8): String {
+    val symbols = DecimalFormatSymbols(ID_LOCALE).apply {
+        groupingSeparator = '.'
+        decimalSeparator = ','
+    }
+    val fractionPattern = "#".repeat(maxFractionDigits.coerceAtLeast(0))
+    val pattern = if (fractionPattern.isEmpty()) "#,##0" else "#,##0.$fractionPattern"
+    val df = DecimalFormat(pattern, symbols).apply {
+        roundingMode = RoundingMode.HALF_UP
+    }
+    val normalized = if (quantity.signum() == 0) BigDecimal.ZERO else quantity.stripTrailingZeros()
+    return df.format(normalized)
+}
+
+/**
+ * Menyaring input desimal dari keyboard agar hanya mengandung digit dan paling banyak
+ * satu pemisah desimal (`.` atau `,`) dengan maksimal [maxFractionDigits] digit pecahan.
+ */
+internal fun sanitizeDecimalInput(raw: String, maxFractionDigits: Int = 8): String {
+    val sb = StringBuilder()
+    var hasSeparator = false
+    var fractionDigits = 0
+    for (ch in raw) {
+        when {
+            ch.isDigit() -> {
+                if (hasSeparator) {
+                    if (fractionDigits < maxFractionDigits) {
+                        sb.append(ch)
+                        fractionDigits++
+                    }
+                } else {
+                    sb.append(ch)
+                }
+            }
+            (ch == '.' || ch == ',') && !hasSeparator -> {
+                if (sb.isEmpty()) sb.append('0')
+                sb.append(ch)
+                hasSeparator = true
+            }
+        }
+    }
+    return sb.toString()
+}
+
+/**
+ * Mengurai string desimal (menerima `.` maupun `,` sebagai pemisah desimal) menjadi [BigDecimal].
+ */
+internal fun parseDecimalInput(raw: String): BigDecimal? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val normalized = trimmed.replace(',', '.')
+    if (normalized == ".") return null
+    return normalized.toBigDecimalOrNull()
+}
+
+internal fun priceSourceBadgeLabel(portfolio: Portfolio): String = when {
+    portfolio.isEstimatedPrice -> "ESTIMATE"
+    portfolio.priceSource == PriceSource.MANUAL -> "MANUAL"
+    portfolio.priceSource == PriceSource.API -> "API"
+    else -> "MANUAL"
+}

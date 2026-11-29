@@ -61,6 +61,57 @@ object DatabaseProvider {
         }
     }
 
+    /** Sprint 5 (Modul 3): Menambah tabel portfolios dan investment_logs beserta indeks dan foreign key. */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `portfolios` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`asset_type` TEXT NOT NULL, " +
+                        "`symbol` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`unit` TEXT NOT NULL, " +
+                        "`quantity` TEXT NOT NULL, " +
+                        "`avg_buy_price` TEXT NOT NULL, " +
+                        "`last_price` TEXT, " +
+                        "`last_price_at` INTEGER, " +
+                        "`price_source` TEXT NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_portfolios_asset_type_symbol` " +
+                        "ON `portfolios` (`asset_type`, `symbol`)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `investment_logs` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`portfolio_id` INTEGER NOT NULL, " +
+                        "`wallet_id` INTEGER NOT NULL, " +
+                        "`transaction_id` INTEGER NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`quantity` TEXT NOT NULL, " +
+                        "`price` TEXT NOT NULL, " +
+                        "`fee` TEXT NOT NULL, " +
+                        "`realized_pl` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`portfolio_id`) REFERENCES `portfolios`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`wallet_id`) REFERENCES `wallets`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`transaction_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_investment_logs_portfolio_id` " +
+                        "ON `investment_logs` (`portfolio_id`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_investment_logs_wallet_id` " +
+                        "ON `investment_logs` (`wallet_id`)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_investment_logs_transaction_id` " +
+                        "ON `investment_logs` (`transaction_id`)"
+            )
+        }
+    }
+
     fun getDatabase(context: Context): CatatRapiDatabase {
         return INSTANCE ?: synchronized(this) {
             INSTANCE ?: buildEncryptedDatabase(context.applicationContext).also { INSTANCE = it }
@@ -84,7 +135,7 @@ object DatabaseProvider {
             CatatRapiDatabase.NAME,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 }

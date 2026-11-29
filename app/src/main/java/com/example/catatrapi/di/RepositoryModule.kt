@@ -5,6 +5,7 @@ import com.example.catatrapi.data.local.security.EncryptedPreferencesDataStore
 import com.example.catatrapi.data.local.security.KeystoreCryptoManager
 import com.example.catatrapi.data.repository.CategoryBudgetRepositoryImpl
 import com.example.catatrapi.data.repository.DefaultFinancialAllocationProvider
+import com.example.catatrapi.data.repository.PortfolioRepositoryImpl
 import com.example.catatrapi.data.repository.SavingGoalRepositoryImpl
 import com.example.catatrapi.data.repository.TransactionRepositoryImpl
 import com.example.catatrapi.data.repository.WalletRepositoryImpl
@@ -12,6 +13,7 @@ import com.example.catatrapi.domain.repository.AlertNotificationSink
 import com.example.catatrapi.domain.repository.CategoryBudgetRepository
 import com.example.catatrapi.domain.repository.FinancialAllocationProvider
 import com.example.catatrapi.domain.repository.FinancialPreferencesRepository
+import com.example.catatrapi.domain.repository.PortfolioRepository
 import com.example.catatrapi.domain.repository.SavingGoalRepository
 import com.example.catatrapi.domain.repository.TransactionRepository
 import com.example.catatrapi.domain.repository.WalletRepository
@@ -30,6 +32,7 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindFinancialAllocationProvider(impl: DefaultFinancialAllocationProvider): FinancialAllocationProvider
     @Binds @Singleton abstract fun bindSavingGoalRepository(impl: SavingGoalRepositoryImpl): SavingGoalRepository
     @Binds @Singleton abstract fun bindCategoryBudgetRepository(impl: CategoryBudgetRepositoryImpl): CategoryBudgetRepository
+    @Binds @Singleton abstract fun bindPortfolioRepository(impl: PortfolioRepositoryImpl): PortfolioRepository
     @Binds @Singleton abstract fun bindCryptoCipher(impl: KeystoreCryptoManager): CryptoCipher
     @Binds @Singleton abstract fun bindFinancialPreferencesRepository(impl: EncryptedPreferencesDataStore): FinancialPreferencesRepository
     @Binds @Singleton abstract fun bindAlertNotificationSink(impl: LocalAlertNotifier): AlertNotificationSink

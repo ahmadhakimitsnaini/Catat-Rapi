@@ -25,14 +25,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.catatrapi.domain.model.AssetType
+import com.example.catatrapi.ui.portfolio.PortfolioContent
+import com.example.catatrapi.ui.portfolio.PortfolioUiState
 import java.math.BigDecimal
 
 @Composable
@@ -43,7 +48,20 @@ fun GoalsScreen(
     onOpenGoal: (goalId: Long) -> Unit,
     onConsumeMessage: () -> Unit,
     onMoveGoalPriority: (goalId: Long, moveUp: Boolean) -> Unit = { _, _ -> },
+    portfolioUiState: PortfolioUiState = PortfolioUiState(isLoading = false),
+    onAddPortfolioAsset: (
+        assetType: AssetType,
+        symbol: String,
+        name: String,
+        unit: String?,
+        quantity: BigDecimal,
+        avgBuyPrice: BigDecimal,
+        initialManualPrice: BigDecimal?,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdateManualAssetPrice: (portfolioId: Long, newPrice: BigDecimal) -> Unit = { _, _ -> },
+    onConsumePortfolioMessage: () -> Unit = {},
 ) {
+    var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
     var showForm by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.userMessage) {
@@ -54,7 +72,7 @@ fun GoalsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        val segments = listOf("Goals", "Portofolio (segera)")
+        val segments = listOf("Goals", "Portofolio")
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -62,14 +80,24 @@ fun GoalsScreen(
         ) {
             segments.forEachIndexed { index, label ->
                 SegmentedButton(
-                    selected = index == 0,
-                    onClick = { /* Portofolio: Sprint 5-6 */ },
-                    enabled = index == 0,
+                    selected = selectedSegment == index,
+                    onClick = { selectedSegment = index },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = segments.size),
                 ) {
                     Text(label, maxLines = 1)
                 }
             }
+        }
+
+        if (selectedSegment == 1) {
+            PortfolioContent(
+                uiState = portfolioUiState,
+                snackbarHostState = snackbarHostState,
+                onAddAsset = onAddPortfolioAsset,
+                onUpdateManualPrice = onUpdateManualAssetPrice,
+                onConsumeMessage = onConsumePortfolioMessage,
+            )
+            return@Column
         }
 
         Row(

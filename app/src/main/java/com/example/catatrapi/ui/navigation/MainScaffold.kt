@@ -52,6 +52,7 @@ import com.example.catatrapi.ui.goals.GoalRoutes
 import com.example.catatrapi.ui.goals.GoalsScreen
 import com.example.catatrapi.ui.goals.GoalsViewModel
 import com.example.catatrapi.ui.onboarding.OnboardingScreen
+import com.example.catatrapi.ui.portfolio.PortfolioViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -262,6 +263,8 @@ fun MainScaffold(
             composable(MainTab.GOALS_WEALTH.route) {
                 val goalsViewModel: GoalsViewModel = hiltViewModel()
                 val goalsUiState by goalsViewModel.uiState.collectAsStateWithLifecycle()
+                val portfolioViewModel: PortfolioViewModel = hiltViewModel()
+                val portfolioUiState by portfolioViewModel.uiState.collectAsStateWithLifecycle()
                 GoalsScreen(
                     uiState = goalsUiState,
                     snackbarHostState = snackbarHostState,
@@ -269,6 +272,10 @@ fun MainScaffold(
                     onOpenGoal = { goalId -> navController.navigate(GoalRoutes.detail(goalId)) },
                     onConsumeMessage = goalsViewModel::consumeUserMessage,
                     onMoveGoalPriority = goalsViewModel::moveGoalPriority,
+                    portfolioUiState = portfolioUiState,
+                    onAddPortfolioAsset = portfolioViewModel::addAsset,
+                    onUpdateManualAssetPrice = portfolioViewModel::updateManualPrice,
+                    onConsumePortfolioMessage = portfolioViewModel::consumeUserMessage,
                 )
             }
 

@@ -16,4 +16,10 @@ sealed class DomainException(override val message: String) : IllegalArgumentExce
     // Sprint 4: Auto-Sweep & Category Budgets
     class NoAutoSweepSurplusException(message: String = "Tidak ada surplus Spendable di atas buffer yang dapat dialokasikan ke Target Tabungan.") : DomainException(message)
     class InvalidCategoryBudgetException(message: String) : DomainException(message)
+
+    // Sprint 5: Portfolio Structure & Manual Asset Price
+    class InvalidPortfolioAssetException(message: String) : DomainException(message)
+    class DuplicatePortfolioAssetException(message: String = "Aset dengan tipe dan simbol yang sama sudah terdaftar di portofolio.") : DomainException(message)
+    class PortfolioAssetNotFoundException(message: String = "Aset portofolio tidak ditemukan.") : DomainException(message)
+    class InvalidAssetPriceException(message: String = "Harga aset harus lebih besar dari nol.") : DomainException(message)
 }

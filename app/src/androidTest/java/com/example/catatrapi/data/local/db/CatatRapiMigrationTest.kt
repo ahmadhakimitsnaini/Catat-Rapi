@@ -1,5 +1,6 @@
 package com.example.catatrapi.data.local.db
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -7,12 +8,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * NFR-R2 (Quality Gate 1): Pengujian migrasi skema Room dari versi 1 -> 2 -> 3
+ * NFR-R2: Pengujian migrasi skema Room dari versi 1 -> 2 -> 3 -> 4
  * menggunakan MigrationTestHelper.
  */
 @RunWith(AndroidJUnit4::class)
@@ -86,6 +88,79 @@ class CatatRapiMigrationTest {
 
     @Test
     @Throws(IOException::class)
+    fun migrate3To4_preservesExistingData_andCreatesPortfoliosAndInvestmentLogs() {
+        helper.createDatabase(testDbName, 3).apply {
+            execSQL(
+                "INSERT INTO `wallets` (`id`, `name`, `type`, `balance`, `is_archived`, `created_at`) " +
+                        "VALUES (1, 'BCA', 'BANK', '10000000', 0, 1700000000000)"
+            )
+            execSQL(
+                "INSERT INTO `transactions` (`id`, `wallet_id`, `to_wallet_id`, `type`, `amount`, `fee`, `category`, `note`, `occurred_at`, `created_at`) " +
+                        "VALUES (1, 1, NULL, 'INVESTMENT_BUY', '1500000', '5000', NULL, 'Beli emas', 1760000000000, 1760000000000)"
+            )
+            execSQL(
+                "INSERT INTO `category_budgets` (`category`, `year_month`, `limit_amount`, `notified_80`, `notified_100`, `updated_at`) " +
+                        "VALUES ('FOOD_BEVERAGE', '2026-11', '1500000', 0, 0, 1760000000000)"
+            )
+            close()
+        }
+
+        val dbV4 = helper.runMigrationsAndValidate(
+            testDbName,
+            4,
+            true,
+            DatabaseProvider.MIGRATION_3_4,
+        )
+
+        // Pastikan data versi 3 tetap utuh
+        dbV4.query("SELECT `limit_amount` FROM `category_budgets` WHERE `category` = 'FOOD_BEVERAGE'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("1500000", cursor.getString(0))
+        }
+
+        // Insert aset portofolio baru dengan kuantitas desimal
+        dbV4.execSQL(
+            "INSERT INTO `portfolios` (`id`, `asset_type`, `symbol`, `name`, `unit`, `quantity`, `avg_buy_price`, `last_price`, `last_price_at`, `price_source`) " +
+                    "VALUES (1, 'GOLD', 'ANTM', 'Emas Antam', 'gram', '1.25', '1200000', '1350000', 1760000100000, 'MANUAL')"
+        )
+        dbV4.query("SELECT `symbol`, `quantity`, `price_source` FROM `portfolios` WHERE `id` = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("ANTM", cursor.getString(0))
+            assertEquals("1.25", cursor.getString(1))
+            assertEquals("MANUAL", cursor.getString(2))
+        }
+
+        // Indeks unik (asset_type, symbol) harus menolak duplikasi
+        try {
+            dbV4.execSQL(
+                "INSERT INTO `portfolios` (`asset_type`, `symbol`, `name`, `unit`, `quantity`, `avg_buy_price`, `last_price`, `last_price_at`, `price_source`) " +
+                        "VALUES ('GOLD', 'ANTM', 'Duplikat', 'gram', '0.5', '1200000', NULL, NULL, 'MANUAL')"
+            )
+            fail("Duplikasi (asset_type, symbol) seharusnya ditolak indeks unik.")
+        } catch (_: SQLiteConstraintException) {
+            // diharapkan
+        }
+
+        // Insert investment_log dengan relasi FK valid dan indeks unik transaction_id
+        dbV4.execSQL(
+            "INSERT INTO `investment_logs` (`portfolio_id`, `wallet_id`, `transaction_id`, `type`, `quantity`, `price`, `fee`, `realized_pl`, `created_at`) " +
+                    "VALUES (1, 1, 1, 'BUY', '1.25', '1200000', '5000', NULL, 1760000000000)"
+        )
+        try {
+            dbV4.execSQL(
+                "INSERT INTO `investment_logs` (`portfolio_id`, `wallet_id`, `transaction_id`, `type`, `quantity`, `price`, `fee`, `realized_pl`, `created_at`) " +
+                        "VALUES (1, 1, 1, 'BUY', '0.5', '1200000', '0', NULL, 1760000001000)"
+            )
+            fail("Duplikasi transaction_id pada investment_logs seharusnya ditolak indeks unik.")
+        } catch (_: SQLiteConstraintException) {
+            // diharapkan
+        }
+
+        dbV4.close()
+    }
+
+    @Test
+    @Throws(IOException::class)
     fun migrateAll_1To3_succeedsEndToEnd() {
         helper.createDatabase(testDbName, 1).close()
         helper.runMigrationsAndValidate(
@@ -94,6 +169,20 @@ class CatatRapiMigrationTest {
             true,
             DatabaseProvider.MIGRATION_1_2,
             DatabaseProvider.MIGRATION_2_3,
+        ).close()
+    }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrateAll_1To4_succeedsEndToEnd() {
+        helper.createDatabase(testDbName, 1).close()
+        helper.runMigrationsAndValidate(
+            testDbName,
+            4,
+            true,
+            DatabaseProvider.MIGRATION_1_2,
+            DatabaseProvider.MIGRATION_2_3,
+            DatabaseProvider.MIGRATION_3_4,
         ).close()
     }
 }

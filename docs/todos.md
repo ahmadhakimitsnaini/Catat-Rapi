@@ -130,11 +130,11 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 *Target: Sprint 5 – Sprint 7 | Fokus: Portofolio multi-aset, konversi aset atomik, DCA, dan kalkulasi Net Worth utuh.*
 
 ### Sprint 5: Struktur Portofolio & Harga Manual (Modul 3 — Bagian 1)
-- [ ] `[P0]` Buat entitas `PortfolioEntity` (`Portfolios`): `id`, `asset_type` (`STOCK`, `MUTUAL_FUND`, `GOLD`, `CRYPTO`), `symbol` (unik bersama `asset_type`), `name`, `unit` (`lot`, `unit`, `gram`, `koin`), `quantity` (`BigDecimal`), `avg_buy_price` (`BigDecimal`), `last_price`, `last_price_at`, `price_source` (`MANUAL` / `API`).
-- [ ] `[P0]` Buat entitas `InvestmentLogEntity` (`InvestmentLogs`): `id`, `portfolio_id` (FK `RESTRICT`), `wallet_id` (FK `RESTRICT`), `transaction_id` (FK unik $\rightarrow$ `Transactions.id`), `type` (`BUY` / `SELL`), `quantity`, `price`, `fee`, `realized_pl`, `created_at` dengan indeks pada `portfolio_id` (**NFR-P6**).
-- [ ] `[P0]` Buat migrasi database Room (`MIGRATION_2_3`, melanjutkan `MIGRATION_1_2` dari Sprint 3) beserta pengujian `MigrationTestHelper` (**NFR-R2**).
-- [ ] `[P0]` **IV-01:** Implementasi `AddPortfolioAssetUseCase` dan daftar posisi portofolio dengan dukungan kuantitas desimal (`BigDecimal`).
-- [ ] `[P1]` **IV-06:** Implementasi `UpdateManualAssetPriceUseCase` untuk memperbarui `last_price`, `last_price_at`, dan menandai `price_source = MANUAL`.
+- [x] `[P0]` Buat entitas `PortfolioEntity` (`Portfolios`): `id`, `asset_type` (`STOCK`, `MUTUAL_FUND`, `GOLD`, `CRYPTO`), `symbol` (unik bersama `asset_type`), `name`, `unit` (`lot`, `unit`, `gram`, `koin`), `quantity` (`BigDecimal`), `avg_buy_price` (`BigDecimal`), `last_price`, `last_price_at`, `price_source` (`MANUAL` / `API`).
+- [x] `[P0]` Buat entitas `InvestmentLogEntity` (`InvestmentLogs`): `id`, `portfolio_id` (FK `RESTRICT`), `wallet_id` (FK `RESTRICT`), `transaction_id` (FK unik $\rightarrow$ `Transactions.id`), `type` (`BUY` / `SELL`), `quantity`, `price`, `fee`, `realized_pl`, `created_at` dengan indeks pada `portfolio_id` (**NFR-P6**).
+- [x] `[P0]` Buat migrasi database Room (`MIGRATION_3_4`, melanjutkan `MIGRATION_1_2` dari Sprint 3 dan `MIGRATION_2_3` dari Sprint 4) beserta pengujian `MigrationTestHelper` (**NFR-R2**).
+- [x] `[P0]` **IV-01:** Implementasi `AddPortfolioAssetUseCase` dan daftar posisi portofolio dengan dukungan kuantitas desimal (`BigDecimal`).
+- [x] `[P1]` **IV-06:** Implementasi `UpdateManualAssetPriceUseCase` untuk memperbarui `last_price`, `last_price_at`, dan menandai `price_source = MANUAL`.
 
 ---
 

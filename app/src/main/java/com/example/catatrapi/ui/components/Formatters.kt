@@ -28,11 +28,13 @@ object CurrencyFormatter {
 object DateFormatterId {
     private val fullFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", ID_LOCALE)
     private val shortFmt = DateTimeFormatter.ofPattern("d MMM yyyy", ID_LOCALE)
+    private val shortDateTimeFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", ID_LOCALE)
     private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", ID_LOCALE)
 
     private fun Long.toZoned() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
 
     fun full(epochMillis: Long): String = fullFmt.format(epochMillis.toZoned())   // 29 Oktober 2026
     fun short(epochMillis: Long): String = shortFmt.format(epochMillis.toZoned()) // 29 Okt 2026
+    fun shortDateTime(epochMillis: Long): String = shortDateTimeFmt.format(epochMillis.toZoned()) // 29 Okt 2026, 14:30
     fun month(epochMillis: Long): String = monthFmt.format(epochMillis.toZoned()) // Oktober 2026
 }
