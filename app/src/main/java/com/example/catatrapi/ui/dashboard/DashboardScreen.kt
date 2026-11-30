@@ -84,6 +84,7 @@ fun DashboardScreen(
     onOpenGoalDetail: (goalId: Long) -> Unit,
     onOpenGoalsTab: () -> Unit,
     onOpenCashflowTab: () -> Unit,
+    onOpenAnalyticsTab: () -> Unit = {},
     onQuickTransferClick: () -> Unit,
     onEditTransactionClick: (Transaction) -> Unit,
     onExecuteAutoSweep: () -> Unit,
@@ -155,7 +156,15 @@ fun DashboardScreen(
             }
         }
 
-        // 1. Kartu Saldo: Total Saldo (W) vs Spendable Balance berdampingan (FT-03)
+        // 1. Kartu Net Worth (DB-01: total kekayaan bersih, perubahan vs bulan lalu, peringatan harga tertunda)
+        item {
+            DashboardNetWorthCard(
+                summary = uiState.netWorthSummary,
+                onClick = onOpenAnalyticsTab,
+            )
+        }
+
+        // 2. Kartu Saldo: Total Saldo (W) vs Spendable Balance berdampingan (FT-03)
         item {
             DashboardBalanceCard(
                 spendableBalance = uiState.spendableBalance,
@@ -196,7 +205,15 @@ fun DashboardScreen(
             )
         }
 
-        // 5. 5 Transaksi Terbaru
+        // 5. Grafik Donat Distribusi Aset (DB-02)
+        item {
+            AssetDistributionCard(
+                distribution = uiState.assetDistribution,
+                onOpenAnalytics = onOpenAnalyticsTab,
+            )
+        }
+
+        // 6. 5 Transaksi Terbaru
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),

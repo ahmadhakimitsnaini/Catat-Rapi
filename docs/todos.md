@@ -157,21 +157,21 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 ---
 
 ### Sprint 7: Unified Net Worth, Asset Distribution & Analytics (Modul 4)
-- [ ] `[P0]` Buat entitas `NetWorthSnapshotEntity` (`NetWorthSnapshots`: `date` PK epoch day, `cash`, `investment`, `net_worth`) dan `NetWorthSnapshotDao`.
-- [ ] `[P0]` **DB-01 (Rumus 2.2.4 — Total Net Worth):** Implementasi `CalculateNetWorthUseCase` di `Dispatchers.Default` (**NFR-P4**):
+- [x] `[P0]` Buat entitas `NetWorthSnapshotEntity` (`NetWorthSnapshots`: `date` PK epoch day, `cash`, `investment`, `net_worth`) dan `NetWorthSnapshotDao`.
+- [x] `[P0]` **DB-01 (Rumus 2.2.4 — Total Net Worth):** Implementasi `CalculateNetWorthUseCase` di `Dispatchers.Default` (**NFR-P4**):
   - Rumus 1: $\text{Net Worth} = W + \sum (Q_a \cdot P_{\text{mkt},a})$.
   - Rumus 2 (Uji Konsistensi): $\text{Net Worth} = (\text{Spendable} + B_{\min}) + G + \sum (Q_a \cdot P_{\text{mkt},a})$.
   - Pastikan dana target ($G$) tidak dihitung dua kali dan waktu muat $< 1\text{ detik}$.
-- [ ] `[P0]` **DB-02:** Implementasi `GetAssetDistributionUseCase` dan komponen **Grafik Donat Distribusi Aset** di Dashboard (Kas Bebas, Dana Target, Saham, Reksadana, Emas, Kripto; total $= 100\%$).
-- [ ] `[P0]` Lengkapi **Kartu Net Worth** di Dashboard: tampilkan perubahan vs bulan lalu (nominal & $\%$), serta label peringatan *"harga tertunda"* bila usia `last_price_at` $> 24\text{ jam}$.
-- [ ] `[P1]` **DB-03 & DB-04:** Buat UI **Tab 4: Analytics**:
+- [x] `[P0]` **DB-02:** Implementasi `GetAssetDistributionUseCase` dan komponen **Grafik Donat Distribusi Aset** di Dashboard (Kas Bebas, Dana Target, Saham, Reksadana, Emas, Kripto; total $= 100\%$).
+- [x] `[P0]` Lengkapi **Kartu Net Worth** di Dashboard: tampilkan perubahan vs bulan lalu (nominal & $\%$), serta label peringatan *"harga tertunda"* bila usia `last_price_at` $> 24\text{ jam}$.
+- [x] `[P1]` **DB-03 & DB-04:** Buat UI **Tab 4: Analytics**:
   - Selektor bulan & perbandingan bulan sebelumnya.
   - Grafik batang Pemasukan vs Pengeluaran mingguan/harian (Vico Chart).
   - Grafik donat & peringkat Pengeluaran per Kategori.
   - Kalkulasi & tren 6 bulan $\text{Savings Rate} = (\text{pemasukan} - \text{pengeluaran}) / \text{pemasukan}$.
   - Grafik garis **Tren Net Worth** dari `NetWorthSnapshots` dengan filter rentang `1B`, `3B`, `1T`, `Semua`.
   - Ringkasan kinerja investasi (*Floating P/L* & ROI per kelas aset).
-- [ ] `[P0]` **Quality Gate 2:** Tulis *integration test* `@Transaction` Room (termasuk simulasi kegagalan di tengah operasi beli/jual aset untuk menjamin *rollback* sempurna **NFR-R1**) dan uji identitas rumus *Net Worth* (`2.2.4`).
+- [x] `[P0]` **Quality Gate 2:** Tulis *integration test* `@Transaction` Room (termasuk simulasi kegagalan di tengah operasi beli/jual aset untuk menjamin *rollback* sempurna **NFR-R1**) dan uji identitas rumus *Net Worth* (`2.2.4`).
 
 ---
 

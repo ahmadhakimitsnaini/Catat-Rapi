@@ -2,11 +2,13 @@ package com.example.catatrapi.ui.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.catatrapi.domain.model.AssetDistribution
 import com.example.catatrapi.domain.model.AutoSweepPlan
 import com.example.catatrapi.domain.model.FinancialSettings
 import com.example.catatrapi.domain.model.GoalContribution
 import com.example.catatrapi.domain.model.GoalStatus
 import com.example.catatrapi.domain.model.ImpactWarningReport
+import com.example.catatrapi.domain.model.NetWorthSummary
 import com.example.catatrapi.domain.model.SavingGoal
 import com.example.catatrapi.domain.model.SavingGoalProgress
 import com.example.catatrapi.domain.model.SpendableBalance
@@ -17,9 +19,11 @@ import com.example.catatrapi.domain.repository.SavingGoalRepository
 import com.example.catatrapi.domain.repository.TransactionRepository
 import com.example.catatrapi.domain.usecase.AutoSweepSurplusUseCase
 import com.example.catatrapi.domain.usecase.CalculateImpactWarningUseCase
+import com.example.catatrapi.domain.usecase.CalculateNetWorthUseCase
 import com.example.catatrapi.domain.usecase.CalculateSpendableBalanceUseCase
 import com.example.catatrapi.domain.usecase.EvaluateGoalStatusUseCase
 import com.example.catatrapi.domain.usecase.GetActiveWalletsUseCase
+import com.example.catatrapi.domain.usecase.GetAssetDistributionUseCase
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -45,6 +50,8 @@ data class DashboardUiState(
     val isLoading: Boolean = true,
     val wallets: List<Wallet> = emptyList(),
     val spendableBalance: SpendableBalance = SpendableBalance(BigDecimal.ZERO),
+    val netWorthSummary: NetWorthSummary = NetWorthSummary(),
+    val assetDistribution: AssetDistribution = AssetDistribution(),
     val topGoals: List<DashboardGoalSummary> = emptyList(),
     val totalActiveGoalCount: Int = 0,
     val impactWarningReport: ImpactWarningReport = ImpactWarningReport(),
@@ -59,6 +66,8 @@ data class DashboardUiState(
 class DashboardViewModel @Inject constructor(
     getActiveWalletsUseCase: GetActiveWalletsUseCase,
     calculateSpendableBalanceUseCase: CalculateSpendableBalanceUseCase,
+    private val calculateNetWorthUseCase: CalculateNetWorthUseCase,
+    getAssetDistributionUseCase: GetAssetDistributionUseCase,
     savingGoalRepository: SavingGoalRepository,
     transactionRepository: TransactionRepository,
     calculateImpactWarningUseCase: CalculateImpactWarningUseCase,
@@ -74,6 +83,13 @@ class DashboardViewModel @Inject constructor(
         savingGoalRepository.observeActiveGoalContributions(),
     ) { goals, contributions ->
         goals to contributions
+    }
+
+    private val wealthFlow = combine(
+        calculateNetWorthUseCase(),
+        getAssetDistributionUseCase(),
+    ) { netWorth, distribution ->
+        netWorth to distribution
     }
 
     private val coreFinancialFlow = combine(
@@ -93,13 +109,27 @@ class DashboardViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<DashboardUiState> = combine(
-        coreFinancialFlow,
+    private val secondaryFlow = combine(
+        wealthFlow,
         transactionRepository.observeRecentTransactions(limit = MAX_RECENT_TRANSACTIONS),
         financialPreferencesRepository.observeSettings(),
         impactDismissedFlow,
         userMessageFlow,
-    ) { core, recentTxs, settings, isBannerDismissed, message ->
+    ) { (netWorth, distribution), recentTxs, settings, isBannerDismissed, message ->
+        SecondaryDashboardData(
+            netWorth = netWorth,
+            distribution = distribution,
+            recentTransactions = recentTxs,
+            settings = settings,
+            isBannerDismissed = isBannerDismissed,
+            message = message,
+        )
+    }
+
+    val uiState: StateFlow<DashboardUiState> = combine(
+        coreFinancialFlow,
+        secondaryFlow,
+    ) { core, secondary ->
         val now = System.currentTimeMillis()
         val topGoals = mapTopGoals(
             goalsWithProgress = core.goals,
@@ -110,20 +140,33 @@ class DashboardViewModel @Inject constructor(
             isLoading = false,
             wallets = core.wallets,
             spendableBalance = core.spendable,
+            netWorthSummary = secondary.netWorth,
+            assetDistribution = secondary.distribution,
             topGoals = topGoals,
             totalActiveGoalCount = core.goals.size,
             impactWarningReport = core.impactReport,
-            isImpactBannerDismissed = isBannerDismissed,
+            isImpactBannerDismissed = secondary.isBannerDismissed,
             autoSweepPlan = core.sweepPlan,
-            recentTransactions = recentTxs,
-            financialSettings = settings,
-            userMessage = message,
+            recentTransactions = secondary.recentTransactions,
+            financialSettings = secondary.settings,
+            userMessage = secondary.message,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DashboardUiState(),
     )
+
+    init {
+        // Rekam snapshot Net Worth harian agar grafik tren selalu memiliki data hari berjalan
+        viewModelScope.launch {
+            calculateNetWorthUseCase()
+                .distinctUntilChangedBy { Triple(it.totalWalletBalance, it.totalInvestmentValue, it.netWorth) }
+                .collect { summary ->
+                    runCatching { calculateNetWorthUseCase.recordSnapshot(summary) }
+                }
+        }
+    }
 
     fun dismissImpactBanner() {
         impactDismissedFlow.value = true
@@ -195,6 +238,15 @@ class DashboardViewModel @Inject constructor(
         val contributions: List<GoalContribution>,
         val impactReport: ImpactWarningReport,
         val sweepPlan: AutoSweepPlan,
+    )
+
+    private data class SecondaryDashboardData(
+        val netWorth: NetWorthSummary,
+        val distribution: AssetDistribution,
+        val recentTransactions: List<Transaction>,
+        val settings: FinancialSettings,
+        val isBannerDismissed: Boolean,
+        val message: String?,
     )
 
     companion object {

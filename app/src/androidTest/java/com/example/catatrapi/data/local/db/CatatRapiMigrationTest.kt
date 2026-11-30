@@ -185,4 +185,56 @@ class CatatRapiMigrationTest {
             DatabaseProvider.MIGRATION_3_4,
         ).close()
     }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrate4To5_preservesExistingData_andCreatesNetWorthSnapshotsTable() {
+        helper.createDatabase(testDbName, 4).apply {
+            execSQL(
+                "INSERT INTO `portfolios` (`id`, `asset_type`, `symbol`, `name`, `unit`, `quantity`, `avg_buy_price`, `last_price`, `last_price_at`, `price_source`) " +
+                        "VALUES (1, 'STOCK', 'BBCA', 'Bank BCA', 'lot', '10', '900000', '980000', 1760000100000, 'MANUAL')"
+            )
+            close()
+        }
+
+        val dbV5 = helper.runMigrationsAndValidate(
+            testDbName,
+            5,
+            true,
+            DatabaseProvider.MIGRATION_4_5,
+        )
+
+        dbV5.query("SELECT `symbol`, `quantity` FROM `portfolios` WHERE `id` = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("BBCA", cursor.getString(0))
+            assertEquals("10", cursor.getString(1))
+        }
+
+        dbV5.execSQL(
+            "INSERT INTO `net_worth_snapshots` (`date`, `cash`, `investment`, `net_worth`) " +
+                    "VALUES (20400, '10000000', '9800000', '19800000')"
+        )
+        dbV5.query("SELECT `cash`, `investment`, `net_worth` FROM `net_worth_snapshots` WHERE `date` = 20400").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("10000000", cursor.getString(0))
+            assertEquals("9800000", cursor.getString(1))
+            assertEquals("19800000", cursor.getString(2))
+        }
+        dbV5.close()
+    }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrateAll_1To5_succeedsEndToEnd() {
+        helper.createDatabase(testDbName, 1).close()
+        helper.runMigrationsAndValidate(
+            testDbName,
+            5,
+            true,
+            DatabaseProvider.MIGRATION_1_2,
+            DatabaseProvider.MIGRATION_2_3,
+            DatabaseProvider.MIGRATION_3_4,
+            DatabaseProvider.MIGRATION_4_5,
+        ).close()
+    }
 }

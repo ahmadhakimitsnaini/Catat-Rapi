@@ -112,6 +112,20 @@ object DatabaseProvider {
         }
     }
 
+    /** Sprint 7 (Modul 4 — DB-04): Menambah tabel net_worth_snapshots (date PK epoch day). */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `net_worth_snapshots` (" +
+                        "`date` INTEGER NOT NULL, " +
+                        "`cash` TEXT NOT NULL, " +
+                        "`investment` TEXT NOT NULL, " +
+                        "`net_worth` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`date`))"
+            )
+        }
+    }
+
     fun getDatabase(context: Context): CatatRapiDatabase {
         return INSTANCE ?: synchronized(this) {
             INSTANCE ?: buildEncryptedDatabase(context.applicationContext).also { INSTANCE = it }
@@ -135,7 +149,7 @@ object DatabaseProvider {
             CatatRapiDatabase.NAME,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 }

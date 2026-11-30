@@ -2,6 +2,7 @@ package com.example.catatrapi.di
 
 import android.content.Context
 import com.example.catatrapi.data.local.dao.CategoryBudgetDao
+import com.example.catatrapi.data.local.dao.NetWorthSnapshotDao
 import com.example.catatrapi.data.local.dao.PortfolioDao
 import com.example.catatrapi.data.local.dao.SavingGoalDao
 import com.example.catatrapi.data.local.dao.TransactionDao
@@ -24,4 +25,5 @@ object DatabaseModule {
     @Provides fun provideSavingGoalDao(db: CatatRapiDatabase): SavingGoalDao = db.savingGoalDao()
     @Provides fun provideCategoryBudgetDao(db: CatatRapiDatabase): CategoryBudgetDao = db.categoryBudgetDao()
     @Provides fun providePortfolioDao(db: CatatRapiDatabase): PortfolioDao = db.portfolioDao()
+    @Provides fun provideNetWorthSnapshotDao(db: CatatRapiDatabase): NetWorthSnapshotDao = db.netWorthSnapshotDao()
 }

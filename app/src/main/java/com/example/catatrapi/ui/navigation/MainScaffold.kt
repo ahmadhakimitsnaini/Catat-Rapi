@@ -1,8 +1,6 @@
 package com.example.catatrapi.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -10,7 +8,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -27,8 +24,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -41,6 +36,8 @@ import androidx.navigation.navArgument
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.TransactionType
+import com.example.catatrapi.ui.analytics.AnalyticsScreen
+import com.example.catatrapi.ui.analytics.AnalyticsViewModel
 import com.example.catatrapi.ui.cashflow.CashflowScreen
 import com.example.catatrapi.ui.cashflow.CashflowViewModel
 import com.example.catatrapi.ui.cashflow.TransactionFormSheet
@@ -203,6 +200,7 @@ fun MainScaffold(
                     },
                     onOpenGoalsTab = { navigateToTopLevelTab(MainTab.GOALS_WEALTH) },
                     onOpenCashflowTab = { navigateToTopLevelTab(MainTab.CASHFLOW) },
+                    onOpenAnalyticsTab = { navigateToTopLevelTab(MainTab.ANALYTICS) },
                     onQuickTransferClick = {
                         editingTransaction = null
                         initialTransactionType = TransactionType.TRANSFER
@@ -334,9 +332,14 @@ fun MainScaffold(
             }
 
             composable(MainTab.ANALYTICS.route) {
-                UpcomingModulePlaceholder(
-                    title = "Analytics & Net Worth",
-                    description = "Laporan visual bulanan, Savings Rate, dan tren Net Worth (Sprint 7) akan tersedia pada fase berikutnya.",
+                val analyticsViewModel: AnalyticsViewModel = hiltViewModel()
+                val analyticsUiState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
+                AnalyticsScreen(
+                    uiState = analyticsUiState,
+                    onPreviousMonth = analyticsViewModel::onPreviousMonth,
+                    onNextMonth = analyticsViewModel::onNextMonth,
+                    onSelectGranularity = analyticsViewModel::onSelectGranularity,
+                    onSelectNetWorthRange = analyticsViewModel::onSelectNetWorthRange,
                 )
             }
         }
@@ -383,34 +386,5 @@ fun MainScaffold(
                 cashflowViewModel.editTransaction(updated)
             },
         )
-    }
-}
-
-@Composable
-private fun UpcomingModulePlaceholder(
-    title: String,
-    description: String,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
