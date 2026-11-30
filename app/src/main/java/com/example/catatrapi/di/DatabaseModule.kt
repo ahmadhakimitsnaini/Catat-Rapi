@@ -7,6 +7,7 @@ import com.example.catatrapi.data.local.dao.TransactionDao
 import com.example.catatrapi.data.local.dao.WalletDao
 import com.example.catatrapi.data.local.db.CatatRapiDatabase
 import com.example.catatrapi.data.local.db.DatabaseProvider
+import com.example.catatrapi.data.local.security.DatabasePassphraseManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,7 +18,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
-    @Provides @Singleton fun provideDatabase(@ApplicationContext context: Context): CatatRapiDatabase = DatabaseProvider.getDatabase(context)
+    @Provides
+    @Singleton
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+        passphraseManager: DatabasePassphraseManager,
+    ): CatatRapiDatabase = DatabaseProvider.getDatabase(context, passphraseManager)
     @Provides fun provideWalletDao(db: CatatRapiDatabase): WalletDao = db.walletDao()
     @Provides fun provideTransactionDao(db: CatatRapiDatabase): TransactionDao = db.transactionDao()
     @Provides fun provideSavingGoalDao(db: CatatRapiDatabase): SavingGoalDao = db.savingGoalDao()

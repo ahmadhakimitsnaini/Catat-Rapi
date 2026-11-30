@@ -1,6 +1,7 @@
 package com.example.catatrapi.data.local.db
 
 import android.content.Context
+import com.example.catatrapi.data.local.security.DatabasePassphraseManager
 import java.io.File
 import java.io.FileInputStream
 import net.zetetic.database.sqlcipher.SQLiteDatabase
@@ -65,10 +66,11 @@ object DatabaseEncryptionMigrator {
         )
         try {
             val userVersion = plainDb.version
+            val sqlKeyString = DatabasePassphraseManager.passphraseToSqlKeyString(passphrase)
             plainDb.rawExecSQL(
                 "ATTACH DATABASE ? AS encrypted KEY ?",
                 tempEncryptedFile.absolutePath,
-                passphrase,
+                sqlKeyString,
             )
             plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted')")
             plainDb.rawExecSQL("PRAGMA encrypted.user_version = $userVersion")
