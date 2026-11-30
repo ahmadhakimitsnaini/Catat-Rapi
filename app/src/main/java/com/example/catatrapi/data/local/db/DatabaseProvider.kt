@@ -126,15 +126,23 @@ object DatabaseProvider {
         }
     }
 
-    fun getDatabase(context: Context): CatatRapiDatabase {
+    fun getDatabase(
+        context: Context,
+        passphraseManager: DatabasePassphraseManager = DatabasePassphraseManager(KeystoreCryptoManager()),
+    ): CatatRapiDatabase {
         return INSTANCE ?: synchronized(this) {
-            INSTANCE ?: buildEncryptedDatabase(context.applicationContext).also { INSTANCE = it }
+            INSTANCE ?: buildEncryptedDatabase(
+                appContext = context.applicationContext,
+                passphraseManager = passphraseManager,
+            ).also { INSTANCE = it }
         }
     }
 
-    private fun buildEncryptedDatabase(appContext: Context): CatatRapiDatabase {
+    private fun buildEncryptedDatabase(
+        appContext: Context,
+        passphraseManager: DatabasePassphraseManager,
+    ): CatatRapiDatabase {
         System.loadLibrary("sqlcipher")
-        val passphraseManager = DatabasePassphraseManager(KeystoreCryptoManager())
         val passphrase = passphraseManager.getOrCreatePassphrase(appContext)
         DatabaseEncryptionMigrator.migrateIfPlaintext(
             context = appContext,
