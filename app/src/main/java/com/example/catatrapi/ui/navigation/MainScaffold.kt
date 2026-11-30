@@ -52,6 +52,9 @@ import com.example.catatrapi.ui.goals.GoalRoutes
 import com.example.catatrapi.ui.goals.GoalsScreen
 import com.example.catatrapi.ui.goals.GoalsViewModel
 import com.example.catatrapi.ui.onboarding.OnboardingScreen
+import com.example.catatrapi.ui.portfolio.PortfolioDetailScreen
+import com.example.catatrapi.ui.portfolio.PortfolioDetailViewModel
+import com.example.catatrapi.ui.portfolio.PortfolioRoutes
 import com.example.catatrapi.ui.portfolio.PortfolioViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -275,7 +278,31 @@ fun MainScaffold(
                     portfolioUiState = portfolioUiState,
                     onAddPortfolioAsset = portfolioViewModel::addAsset,
                     onUpdateManualAssetPrice = portfolioViewModel::updateManualPrice,
+                    onBuyPortfolioAsset = portfolioViewModel::buyAsset,
+                    onSellPortfolioAsset = portfolioViewModel::sellAsset,
+                    onOpenPortfolioAsset = { portfolioId ->
+                        navController.navigate(PortfolioRoutes.detail(portfolioId))
+                    },
                     onConsumePortfolioMessage = portfolioViewModel::consumeUserMessage,
+                )
+            }
+
+            composable(
+                route = PortfolioRoutes.DETAIL_PATTERN,
+                arguments = listOf(
+                    navArgument(PortfolioRoutes.PORTFOLIO_ID_ARG) { type = NavType.LongType },
+                ),
+            ) {
+                val detailViewModel: PortfolioDetailViewModel = hiltViewModel()
+                val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
+                PortfolioDetailScreen(
+                    uiState = detailUiState,
+                    snackbarHostState = snackbarHostState,
+                    onBack = { navController.popBackStack() },
+                    onBuy = detailViewModel::buyAsset,
+                    onSell = detailViewModel::sellAsset,
+                    onUpdateManualPrice = detailViewModel::updateManualPrice,
+                    onConsumeMessage = detailViewModel::consumeUserMessage,
                 )
             }
 

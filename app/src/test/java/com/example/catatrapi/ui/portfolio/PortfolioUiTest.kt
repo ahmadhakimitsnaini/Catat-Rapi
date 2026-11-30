@@ -1,6 +1,9 @@
 package com.example.catatrapi.ui.portfolio
 
 import com.example.catatrapi.domain.model.AssetType
+import com.example.catatrapi.domain.model.EffectivePriceSource
+import com.example.catatrapi.domain.model.InvestmentLog
+import com.example.catatrapi.domain.model.InvestmentLogType
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
 import java.math.BigDecimal
@@ -70,5 +73,66 @@ class PortfolioUiTest {
         assertEquals("MANUAL", priceSourceBadgeLabel(priced))
         assertEquals("ESTIMATE", priceSourceBadgeLabel(estimated))
         assertEquals("API", priceSourceBadgeLabel(priced.copy(priceSource = PriceSource.API)))
+    }
+
+    @Test
+    fun `Sprint 6 UI helpers format signed currency, ROI percent, badges, and total realized P L`() {
+        assertEquals("+Rp150.000", formatSignedCurrency(BigDecimal("150000")))
+        assertEquals("-Rp75.000", formatSignedCurrency(BigDecimal("-75000")))
+        assertEquals("Rp0", formatSignedCurrency(BigDecimal.ZERO))
+
+        assertEquals("+12,50%", formatSignedPercent(BigDecimal("12.5")))
+        assertEquals("-4,25%", formatSignedPercent(BigDecimal("-4.254")))
+        assertEquals("0,00%", formatSignedPercent(BigDecimal.ZERO))
+        assertEquals("-", formatSignedPercent(null))
+
+        assertEquals("API", effectivePriceSourceBadgeLabel(EffectivePriceSource.LIVE_API))
+        assertEquals("API", effectivePriceSourceBadgeLabel(EffectivePriceSource.CACHED_API))
+        assertEquals("MANUAL", effectivePriceSourceBadgeLabel(EffectivePriceSource.MANUAL))
+        assertEquals("ESTIMATE", effectivePriceSourceBadgeLabel(EffectivePriceSource.ESTIMATE))
+
+        val logs = listOf(
+            InvestmentLog(
+                id = 1L, portfolioId = 1L, walletId = 1L, transactionId = 10L,
+                type = InvestmentLogType.BUY, quantity = BigDecimal("5"), price = BigDecimal("1000"),
+                fee = BigDecimal.ZERO, realizedPl = null, createdAt = 1L,
+            ),
+            InvestmentLog(
+                id = 2L, portfolioId = 1L, walletId = 1L, transactionId = 11L,
+                type = InvestmentLogType.SELL, quantity = BigDecimal("2"), price = BigDecimal("1300"),
+                fee = BigDecimal("50"), realizedPl = BigDecimal("550"), createdAt = 2L,
+            ),
+            InvestmentLog(
+                id = 3L, portfolioId = 1L, walletId = 1L, transactionId = 12L,
+                type = InvestmentLogType.SELL, quantity = BigDecimal("1"), price = BigDecimal("900"),
+                fee = BigDecimal("10"), realizedPl = BigDecimal("-110"), createdAt = 3L,
+            ),
+        )
+        assertEquals(0, BigDecimal("440").compareTo(computeTotalRealizedPl(logs)))
+    }
+
+    @Test
+    fun `buildPortfolioUiState aggregates total Floating P L, ROI, and stale price flags`() {
+        val now = 1_760_200_000_000L
+        val asset = Portfolio(
+            id = 1L,
+            assetType = AssetType.STOCK,
+            symbol = "BBCA",
+            name = "Bank BCA",
+            unit = "lot",
+            quantity = BigDecimal("10"),
+            avgBuyPrice = BigDecimal("800000"),
+            lastPrice = BigDecimal("1000000"),
+            lastPriceAt = now - (30L * 3_600_000L), // > 24 jam
+            priceSource = PriceSource.MANUAL,
+        )
+
+        val uiState = buildPortfolioUiState(assets = listOf(asset), now = now)
+        assertEquals(0, BigDecimal("10000000").compareTo(uiState.totalMarketValue))
+        assertEquals(0, BigDecimal("8000000").compareTo(uiState.totalCostBasis))
+        assertEquals(0, BigDecimal("2000000").compareTo(uiState.totalFloatingPl))
+        assertEquals(0, BigDecimal("25").compareTo(uiState.totalRoiPercent))
+        assertTrue(uiState.hasStalePrice)
+        assertFalse(uiState.hasEstimatedPrice)
     }
 }

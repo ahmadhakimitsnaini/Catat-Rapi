@@ -2,27 +2,47 @@ package com.example.catatrapi.data.repository
 
 import androidx.room.withTransaction
 import com.example.catatrapi.data.local.dao.PortfolioDao
+import com.example.catatrapi.data.local.dao.TransactionDao
+import com.example.catatrapi.data.local.dao.WalletDao
 import com.example.catatrapi.data.local.db.CatatRapiDatabase
+import com.example.catatrapi.data.local.entity.InvestmentLogEntity
+import com.example.catatrapi.data.local.entity.PortfolioEntity
+import com.example.catatrapi.data.local.entity.TransactionEntity
 import com.example.catatrapi.data.mapper.toDomain
 import com.example.catatrapi.data.mapper.toEntity
 import com.example.catatrapi.domain.model.AssetType
+import com.example.catatrapi.domain.model.BuyAssetResult
+import com.example.catatrapi.domain.model.BuyAssetTarget
+import com.example.catatrapi.domain.model.BuyInvestmentAssetRequest
 import com.example.catatrapi.domain.model.DomainException
 import com.example.catatrapi.domain.model.InvestmentLog
+import com.example.catatrapi.domain.model.InvestmentLogType
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
+import com.example.catatrapi.domain.model.SellAssetResult
+import com.example.catatrapi.domain.model.SellInvestmentAssetRequest
+import com.example.catatrapi.domain.model.TransactionType
+import com.example.catatrapi.domain.repository.FinancialAllocationProvider
 import com.example.catatrapi.domain.repository.PortfolioRepository
 import com.example.catatrapi.domain.usecase.AddPortfolioAssetUseCase
+import com.example.catatrapi.domain.usecase.BuyInvestmentAssetUseCase
+import com.example.catatrapi.domain.usecase.CalculateSpendableBalanceUseCase
+import com.example.catatrapi.domain.usecase.SellInvestmentAssetUseCase
 import com.example.catatrapi.domain.usecase.UpdateManualAssetPriceUseCase
 import java.math.BigDecimal
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 @Singleton
 class PortfolioRepositoryImpl @Inject constructor(
     private val database: CatatRapiDatabase,
     private val portfolioDao: PortfolioDao,
+    private val walletDao: WalletDao,
+    private val transactionDao: TransactionDao,
+    private val allocationProvider: FinancialAllocationProvider,
 ) : PortfolioRepository {
 
     override fun observePortfolios(): Flow<List<Portfolio>> =
@@ -95,6 +115,244 @@ class PortfolioRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun buyAssetAtomically(request: BuyInvestmentAssetRequest): BuyAssetResult {
+        return database.withTransaction {
+            BuyInvestmentAssetUseCase.validateRequest(request)
+
+            val wallet = walletDao.getById(request.walletId)
+                ?: throw DomainException.InvalidInvestmentTransactionException("Dompet sumber tidak ditemukan.")
+            if (wallet.isArchived) {
+                throw DomainException.InvalidInvestmentTransactionException(
+                    "Dompet yang diarsipkan tidak dapat digunakan untuk membeli aset."
+                )
+            }
+
+            val existingEntity: PortfolioEntity?
+            val normalizedNewPortfolio: Portfolio?
+            when (val target = request.target) {
+                is BuyAssetTarget.Existing -> {
+                    existingEntity = portfolioDao.getPortfolioById(target.portfolioId)
+                        ?: throw DomainException.PortfolioAssetNotFoundException()
+                    normalizedNewPortfolio = null
+                }
+                is BuyAssetTarget.Upsert -> {
+                    val candidate = AddPortfolioAssetUseCase.validateAndBuild(
+                        assetType = target.assetType,
+                        symbol = target.symbol,
+                        name = target.name,
+                        unit = target.unit,
+                    )
+                    existingEntity = portfolioDao.getPortfolioByAssetTypeAndSymbol(
+                        assetType = candidate.assetType,
+                        symbol = candidate.symbol,
+                    )
+                    normalizedNewPortfolio = candidate
+                }
+            }
+
+            val calc = BuyInvestmentAssetUseCase.calculate(
+                existingQuantity = existingEntity?.quantity ?: BigDecimal.ZERO,
+                existingAvgBuyPrice = existingEntity?.avgBuyPrice ?: BigDecimal.ZERO,
+                buyQuantity = request.quantity,
+                buyPrice = request.price,
+                fee = request.fee,
+            )
+
+            // Validasi Spendable = W - G - B_min di dalam transaksi agar konsisten terhadap operasi paralel.
+            val spendable = computeCurrentSpendableInTransaction()
+            if (calc.totalCashOutflow > spendable) {
+                throw DomainException.InvestmentExceedsSpendableException()
+            }
+            if (calc.totalCashOutflow > wallet.balance) {
+                throw DomainException.InsufficientBalanceException(
+                    "Saldo dompet sumber tidak mencukupi untuk pembelian aset ini."
+                )
+            }
+
+            val symbol = existingEntity?.symbol ?: normalizedNewPortfolio!!.symbol
+            val unit = existingEntity?.unit ?: normalizedNewPortfolio!!.unit
+            val txNote = buildTradeNote(
+                action = "Beli",
+                symbol = symbol,
+                quantity = request.quantity,
+                unit = unit,
+            )
+
+            // 1. Insert Transactions (INVESTMENT_BUY)
+            val txId = transactionDao.insert(
+                TransactionEntity(
+                    walletId = wallet.id,
+                    toWalletId = null,
+                    type = TransactionType.INVESTMENT_BUY,
+                    amount = calc.totalCashOutflow,
+                    fee = request.fee,
+                    category = null,
+                    note = txNote,
+                    occurredAt = request.now,
+                    createdAt = request.now,
+                )
+            )
+
+            // 2. Kurangi Wallets.balance sebesar Kas keluar
+            walletDao.updateBalance(wallet.id, wallet.balance.subtract(calc.totalCashOutflow))
+
+            // 3. Upsert Portfolios dengan quantity & avg_buy_price (DCA) baru
+            val updatedPortfolio: Portfolio = if (existingEntity != null) {
+                val updatedRows = portfolioDao.updatePosition(
+                    portfolioId = existingEntity.id,
+                    quantity = calc.newQuantity,
+                    avgBuyPrice = calc.newAvgBuyPrice,
+                )
+                if (updatedRows == 0) {
+                    throw DomainException.PortfolioAssetNotFoundException()
+                }
+                existingEntity.copy(
+                    quantity = calc.newQuantity,
+                    avgBuyPrice = calc.newAvgBuyPrice,
+                ).toDomain()
+            } else {
+                val newAsset = normalizedNewPortfolio!!.copy(
+                    quantity = calc.newQuantity,
+                    avgBuyPrice = calc.newAvgBuyPrice,
+                )
+                val insertedPortfolioId = portfolioDao.insertPortfolio(newAsset.toEntity())
+                newAsset.copy(id = insertedPortfolioId)
+            }
+
+            // 4. Insert InvestmentLogs (BUY) terhubung 1:1 dengan Transactions.id
+            val logId = portfolioDao.insertInvestmentLog(
+                InvestmentLogEntity(
+                    portfolioId = updatedPortfolio.id,
+                    walletId = wallet.id,
+                    transactionId = txId,
+                    type = InvestmentLogType.BUY,
+                    quantity = request.quantity,
+                    price = request.price,
+                    fee = request.fee,
+                    realizedPl = null,
+                    createdAt = request.now,
+                )
+            )
+
+            BuyAssetResult(
+                portfolio = updatedPortfolio,
+                transactionId = txId,
+                investmentLogId = logId,
+                totalCashOutflow = calc.totalCashOutflow,
+                newAvgBuyPrice = calc.newAvgBuyPrice,
+            )
+        }
+    }
+
+    override suspend fun sellAssetAtomically(request: SellInvestmentAssetRequest): SellAssetResult {
+        return database.withTransaction {
+            SellInvestmentAssetUseCase.validateRequest(request)
+
+            val existingEntity = portfolioDao.getPortfolioById(request.portfolioId)
+                ?: throw DomainException.PortfolioAssetNotFoundException()
+
+            val wallet = walletDao.getById(request.walletId)
+                ?: throw DomainException.InvalidInvestmentTransactionException("Dompet tujuan kas tidak ditemukan.")
+            if (wallet.isArchived) {
+                throw DomainException.InvalidInvestmentTransactionException(
+                    "Dompet yang diarsipkan tidak dapat menerima hasil penjualan aset."
+                )
+            }
+
+            val calc = SellInvestmentAssetUseCase.calculate(
+                ownedQuantity = existingEntity.quantity,
+                avgBuyPrice = existingEntity.avgBuyPrice,
+                sellQuantity = request.quantity,
+                sellPrice = request.price,
+                fee = request.fee,
+            )
+
+            val txNote = buildTradeNote(
+                action = "Jual",
+                symbol = existingEntity.symbol,
+                quantity = request.quantity,
+                unit = existingEntity.unit,
+            )
+
+            // 1. Insert Transactions (INVESTMENT_SELL) sebesar hasil bersih ke dompet
+            val txId = transactionDao.insert(
+                TransactionEntity(
+                    walletId = wallet.id,
+                    toWalletId = null,
+                    type = TransactionType.INVESTMENT_SELL,
+                    amount = calc.netCashInflow,
+                    fee = request.fee,
+                    category = null,
+                    note = txNote,
+                    occurredAt = request.now,
+                    createdAt = request.now,
+                )
+            )
+
+            // 2. Tambah Wallets.balance sebesar hasil bersih
+            walletDao.updateBalance(wallet.id, wallet.balance.add(calc.netCashInflow))
+
+            // 3. Kurangi Portfolios.quantity (pertahankan avg_buy_price bila Q_baru > 0, reset ke 0 bila habis)
+            val updatedRows = portfolioDao.updatePosition(
+                portfolioId = existingEntity.id,
+                quantity = calc.remainingQuantity,
+                avgBuyPrice = calc.newAvgBuyPrice,
+            )
+            if (updatedRows == 0) {
+                throw DomainException.PortfolioAssetNotFoundException()
+            }
+
+            // 4. Insert InvestmentLogs (SELL) beserta realized_pl
+            val logId = portfolioDao.insertInvestmentLog(
+                InvestmentLogEntity(
+                    portfolioId = existingEntity.id,
+                    walletId = wallet.id,
+                    transactionId = txId,
+                    type = InvestmentLogType.SELL,
+                    quantity = request.quantity,
+                    price = request.price,
+                    fee = request.fee,
+                    realizedPl = calc.realizedPl,
+                    createdAt = request.now,
+                )
+            )
+
+            SellAssetResult(
+                portfolio = existingEntity.copy(
+                    quantity = calc.remainingQuantity,
+                    avgBuyPrice = calc.newAvgBuyPrice,
+                ).toDomain(),
+                transactionId = txId,
+                investmentLogId = logId,
+                netCashInflow = calc.netCashInflow,
+                realizedPl = calc.realizedPl,
+            )
+        }
+    }
+
     override fun observeInvestmentLogs(portfolioId: Long): Flow<List<InvestmentLog>> =
         portfolioDao.observeLogsByPortfolioId(portfolioId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getInvestmentLogs(portfolioId: Long): List<InvestmentLog> =
+        portfolioDao.getLogsByPortfolioId(portfolioId).map { it.toDomain() }
+
+    private suspend fun computeCurrentSpendableInTransaction(): BigDecimal {
+        val totalWalletBalance = walletDao.getActiveWallets()
+            .fold(BigDecimal.ZERO) { acc, w -> acc + w.balance }
+        val allocatedGoals = allocationProvider.getTotalAllocatedGoals()
+        val minimumBuffer = allocationProvider.observeMinimumBuffer().first()
+        return CalculateSpendableBalanceUseCase
+            .calculate(totalWalletBalance, allocatedGoals, minimumBuffer)
+            .spendableAmount
+    }
+
+    private fun buildTradeNote(
+        action: String,
+        symbol: String,
+        quantity: BigDecimal,
+        unit: String,
+    ): String {
+        val normalizedQty = if (quantity.signum() == 0) "0" else quantity.stripTrailingZeros().toPlainString()
+        return "$action $normalizedQty $unit $symbol"
+    }
 }

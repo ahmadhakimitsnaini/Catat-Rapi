@@ -1,10 +1,14 @@
 package com.example.catatrapi.domain.usecase
 
 import com.example.catatrapi.domain.model.AssetType
+import com.example.catatrapi.domain.model.BuyAssetResult
+import com.example.catatrapi.domain.model.BuyInvestmentAssetRequest
 import com.example.catatrapi.domain.model.DomainException
 import com.example.catatrapi.domain.model.InvestmentLog
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
+import com.example.catatrapi.domain.model.SellAssetResult
+import com.example.catatrapi.domain.model.SellInvestmentAssetRequest
 import com.example.catatrapi.domain.repository.PortfolioRepository
 import java.math.BigDecimal
 import kotlinx.coroutines.flow.Flow
@@ -79,8 +83,17 @@ class PortfolioUseCasesTest {
             return updated
         }
 
+        override suspend fun buyAssetAtomically(request: BuyInvestmentAssetRequest): BuyAssetResult =
+            throw UnsupportedOperationException("Not used in Sprint 5 test")
+
+        override suspend fun sellAssetAtomically(request: SellInvestmentAssetRequest): SellAssetResult =
+            throw UnsupportedOperationException("Not used in Sprint 5 test")
+
         override fun observeInvestmentLogs(portfolioId: Long): Flow<List<InvestmentLog>> =
             MutableStateFlow(emptyList())
+
+        override suspend fun getInvestmentLogs(portfolioId: Long): List<InvestmentLog> =
+            emptyList()
 
         fun seedApiPricedAsset(asset: Portfolio): Long {
             val id = nextId++

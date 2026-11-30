@@ -22,4 +22,9 @@ sealed class DomainException(override val message: String) : IllegalArgumentExce
     class DuplicatePortfolioAssetException(message: String = "Aset dengan tipe dan simbol yang sama sudah terdaftar di portofolio.") : DomainException(message)
     class PortfolioAssetNotFoundException(message: String = "Aset portofolio tidak ditemukan.") : DomainException(message)
     class InvalidAssetPriceException(message: String = "Harga aset harus lebih besar dari nol.") : DomainException(message)
+
+    // Sprint 6: Asset Conversion (Buy/Sell), DCA & Floating P/L
+    class InvalidInvestmentTransactionException(message: String) : DomainException(message)
+    class InvestmentExceedsSpendableException(message: String = "Total biaya pembelian melebihi Saldo Spendable yang tersedia.") : DomainException(message)
+    class InsufficientPortfolioQuantityException(message: String = "Kuantitas penjualan melebihi jumlah aset yang dimiliki.") : DomainException(message)
 }

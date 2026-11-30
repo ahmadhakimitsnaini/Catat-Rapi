@@ -1,7 +1,9 @@
 package com.example.catatrapi.ui.portfolio
 
+import com.example.catatrapi.domain.model.EffectivePriceSource
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
+import com.example.catatrapi.ui.components.CurrencyFormatter
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -26,6 +28,38 @@ internal fun formatAssetQuantity(quantity: BigDecimal, maxFractionDigits: Int = 
     }
     val normalized = if (quantity.signum() == 0) BigDecimal.ZERO else quantity.stripTrailingZeros()
     return df.format(normalized)
+}
+
+/**
+ * Memformat nilai nominal bertanda (+/-) untuk Floating P/L dan Realized P/L
+ * (misal `+Rp150.000`, `-Rp75.000`, `Rp0`).
+ */
+internal fun formatSignedCurrency(amount: BigDecimal): String = when {
+    amount.signum() > 0 -> "+${CurrencyFormatter.format(amount)}"
+    amount.signum() < 0 -> CurrencyFormatter.format(amount)
+    else -> CurrencyFormatter.format(BigDecimal.ZERO)
+}
+
+/**
+ * Memformat persentase ROI bertanda (+/-) dengan 2 digit desimal dalam locale Indonesia
+ * (misal `+12,50%`, `-4,25%`, `0,00%`, atau `"-"` bila belum terdefinisi).
+ */
+internal fun formatSignedPercent(percent: BigDecimal?): String {
+    if (percent == null) return "-"
+    val symbols = DecimalFormatSymbols(ID_LOCALE).apply {
+        groupingSeparator = '.'
+        decimalSeparator = ','
+    }
+    val df = DecimalFormat("#,##0.00", symbols).apply {
+        roundingMode = RoundingMode.HALF_UP
+    }
+    val rounded = percent.setScale(2, RoundingMode.HALF_UP)
+    val prefix = when {
+        rounded.signum() > 0 -> "+"
+        rounded.signum() < 0 -> "-"
+        else -> ""
+    }
+    return "$prefix${df.format(rounded.abs())}%"
 }
 
 /**
@@ -74,4 +108,10 @@ internal fun priceSourceBadgeLabel(portfolio: Portfolio): String = when {
     portfolio.priceSource == PriceSource.MANUAL -> "MANUAL"
     portfolio.priceSource == PriceSource.API -> "API"
     else -> "MANUAL"
+}
+
+internal fun effectivePriceSourceBadgeLabel(source: EffectivePriceSource): String = when (source) {
+    EffectivePriceSource.LIVE_API, EffectivePriceSource.CACHED_API -> "API"
+    EffectivePriceSource.MANUAL -> "MANUAL"
+    EffectivePriceSource.ESTIMATE -> "ESTIMATE"
 }

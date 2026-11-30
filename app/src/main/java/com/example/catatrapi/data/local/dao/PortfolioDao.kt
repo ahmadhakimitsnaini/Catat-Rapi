@@ -23,6 +23,20 @@ interface PortfolioDao {
     @Query(
         """
         UPDATE portfolios
+        SET quantity = :quantity,
+            avg_buy_price = :avgBuyPrice
+        WHERE id = :portfolioId
+        """
+    )
+    suspend fun updatePosition(
+        portfolioId: Long,
+        quantity: BigDecimal,
+        avgBuyPrice: BigDecimal,
+    ): Int
+
+    @Query(
+        """
+        UPDATE portfolios
         SET last_price = :lastPrice,
             last_price_at = :lastPriceAt,
             price_source = :priceSource

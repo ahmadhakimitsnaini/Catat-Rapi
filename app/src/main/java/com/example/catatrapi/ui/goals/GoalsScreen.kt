@@ -59,6 +59,11 @@ fun GoalsScreen(
         initialManualPrice: BigDecimal?,
     ) -> Unit = { _, _, _, _, _, _, _ -> },
     onUpdateManualAssetPrice: (portfolioId: Long, newPrice: BigDecimal) -> Unit = { _, _ -> },
+    onBuyPortfolioAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
+        { _, _, _, _, _ -> },
+    onSellPortfolioAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
+        { _, _, _, _, _ -> },
+    onOpenPortfolioAsset: (portfolioId: Long) -> Unit = {},
     onConsumePortfolioMessage: () -> Unit = {},
 ) {
     var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
@@ -95,6 +100,9 @@ fun GoalsScreen(
                 snackbarHostState = snackbarHostState,
                 onAddAsset = onAddPortfolioAsset,
                 onUpdateManualPrice = onUpdateManualAssetPrice,
+                onBuyAsset = onBuyPortfolioAsset,
+                onSellAsset = onSellPortfolioAsset,
+                onOpenAssetDetail = onOpenPortfolioAsset,
                 onConsumeMessage = onConsumePortfolioMessage,
             )
             return@Column

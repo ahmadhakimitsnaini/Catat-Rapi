@@ -1,5 +1,6 @@
 package com.example.catatrapi.ui.portfolio
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,8 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.catatrapi.domain.model.AssetType
+import com.example.catatrapi.domain.model.AssetValuation
+import com.example.catatrapi.domain.model.EffectivePriceSource
 import com.example.catatrapi.domain.model.Portfolio
-import com.example.catatrapi.domain.model.PriceSource
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DateFormatterId
 import com.example.catatrapi.ui.theme.finance
@@ -62,11 +65,17 @@ fun PortfolioContent(
         initialManualPrice: BigDecimal?,
     ) -> Unit,
     onUpdateManualPrice: (portfolioId: Long, newPrice: BigDecimal) -> Unit,
+    onBuyAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
+        { _, _, _, _, _ -> },
+    onSellAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
+        { _, _, _, _, _ -> },
+    onOpenAssetDetail: (portfolioId: Long) -> Unit = {},
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showAddSheet by remember { mutableStateOf(false) }
     var editingPricePortfolio by remember { mutableStateOf<Portfolio?>(null) }
+    var tradeTarget by remember { mutableStateOf<Pair<Portfolio, InvestmentTradeMode>?>(null) }
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { msg ->
@@ -100,7 +109,7 @@ fun PortfolioContent(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
 
-            uiState.assets.isEmpty() -> EmptyPortfolioPlaceholder(onAddClick = { showAddSheet = true })
+            uiState.valuations.isEmpty() -> EmptyPortfolioPlaceholder(onAddClick = { showAddSheet = true })
 
             else -> LazyColumn(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
@@ -109,16 +118,24 @@ fun PortfolioContent(
                 item(key = "portfolio_summary") {
                     PortfolioSummaryCard(
                         totalMarketValue = uiState.totalMarketValue,
-                        assetCount = uiState.assets.size,
+                        totalCostBasis = uiState.totalCostBasis,
+                        totalFloatingPl = uiState.totalFloatingPl,
+                        totalRoiPercent = uiState.totalRoiPercent,
+                        assetCount = uiState.valuations.size,
                         hasEstimatedPrice = uiState.hasEstimatedPrice,
+                        hasStalePrice = uiState.hasStalePrice,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
-                items(uiState.assets, key = { it.id }) { portfolio ->
+                items(uiState.valuations, key = { it.portfolio.id }) { valuation ->
                     PortfolioAssetCard(
-                        portfolio = portfolio,
-                        onUpdatePriceClick = { editingPricePortfolio = portfolio },
+                        valuation = valuation,
+                        canTrade = uiState.wallets.isNotEmpty(),
+                        onClick = { onOpenAssetDetail(valuation.portfolio.id) },
+                        onBuyClick = { tradeTarget = valuation.portfolio to InvestmentTradeMode.BUY },
+                        onSellClick = { tradeTarget = valuation.portfolio to InvestmentTradeMode.SELL },
+                        onUpdatePriceClick = { editingPricePortfolio = valuation.portfolio },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -146,15 +163,42 @@ fun PortfolioContent(
             },
         )
     }
+
+    tradeTarget?.let { (target, mode) ->
+        InvestmentTradeSheet(
+            mode = mode,
+            portfolio = target,
+            wallets = uiState.wallets,
+            spendable = uiState.spendable,
+            onDismiss = { tradeTarget = null },
+            onConfirm = { walletId, quantity, price, fee ->
+                tradeTarget = null
+                when (mode) {
+                    InvestmentTradeMode.BUY -> onBuyAsset(target.id, walletId, quantity, price, fee)
+                    InvestmentTradeMode.SELL -> onSellAsset(target.id, walletId, quantity, price, fee)
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun PortfolioSummaryCard(
     totalMarketValue: BigDecimal,
+    totalCostBasis: BigDecimal,
+    totalFloatingPl: BigDecimal,
+    totalRoiPercent: BigDecimal?,
     assetCount: Int,
     hasEstimatedPrice: Boolean,
+    hasStalePrice: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val plColor = if (totalFloatingPl.signum() >= 0) {
+        MaterialTheme.finance.income
+    } else {
+        MaterialTheme.finance.expense
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -163,10 +207,10 @@ private fun PortfolioSummaryCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Total Nilai Portofolio",
+                text = "Total Nilai Pasar Portofolio",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -176,8 +220,57 @@ private fun PortfolioSummaryCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Total Floating P/L",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "${formatSignedCurrency(totalFloatingPl)} (${formatSignedPercent(totalRoiPercent)})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = plColor,
+                        )
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Total Modal",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = CurrencyFormatter.format(totalCostBasis),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            val notes = buildList {
+                add("$assetCount aset tercatat")
+                if (hasEstimatedPrice) add("Sebagian memakai harga estimasi")
+                if (hasStalePrice) add("Ada harga tertunda (>24 jam)")
+            }
             Text(
-                text = "$assetCount aset tercatat" + if (hasEstimatedPrice) " • Sebagian masih memakai harga estimasi" else "",
+                text = notes.joinToString(" • "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
             )
@@ -187,11 +280,26 @@ private fun PortfolioSummaryCard(
 
 @Composable
 private fun PortfolioAssetCard(
-    portfolio: Portfolio,
+    valuation: AssetValuation,
+    canTrade: Boolean,
+    onClick: () -> Unit,
+    onBuyClick: () -> Unit,
+    onSellClick: () -> Unit,
     onUpdatePriceClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    val portfolio = valuation.portfolio
+    val plColor = if (valuation.floatingPl.signum() >= 0) {
+        MaterialTheme.finance.income
+    } else {
+        MaterialTheme.finance.expense
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -224,7 +332,7 @@ private fun PortfolioAssetCard(
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                PriceSourceBadge(portfolio = portfolio)
+                EffectivePriceSourceBadge(source = valuation.effectivePriceSource)
             }
 
             Text(
@@ -256,12 +364,12 @@ private fun PortfolioAssetCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Nilai Posisi",
+                        text = "Nilai Pasar",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = CurrencyFormatter.format(portfolio.marketValue),
+                        text = CurrencyFormatter.format(valuation.marketValue),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -288,12 +396,12 @@ private fun PortfolioAssetCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Harga Terakhir",
+                        text = "Harga Pasar",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = portfolio.lastPrice?.let { CurrencyFormatter.format(it) } ?: "Belum diatur",
+                        text = CurrencyFormatter.format(valuation.marketPrice),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )
@@ -302,28 +410,81 @@ private fun PortfolioAssetCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Floating P/L",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${formatSignedCurrency(valuation.floatingPl)} (${formatSignedPercent(valuation.roiPercent)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = plColor,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = portfolio.lastPriceAt?.let { "Diperbarui ${DateFormatterId.shortDateTime(it)}" }
-                        ?: "Belum ada pembaruan harga",
+                    text = buildString {
+                        append(
+                            valuation.priceAt?.let { "Diperbarui ${DateFormatterId.shortDateTime(it)}" }
+                                ?: "Belum ada pembaruan harga"
+                        )
+                        if (valuation.isPriceStale) {
+                            append(" • Harga tertunda")
+                        }
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (valuation.isPriceStale) {
+                        MaterialTheme.finance.warning
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onBuyClick,
+                    enabled = canTrade,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Beli", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(
+                    onClick = onSellClick,
+                    enabled = canTrade && portfolio.quantity.signum() > 0,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Jual", style = MaterialTheme.typography.labelMedium)
+                }
                 OutlinedButton(
                     onClick = onUpdatePriceClick,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1.1f),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Perbarui Harga", style = MaterialTheme.typography.labelMedium)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Harga", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -331,17 +492,18 @@ private fun PortfolioAssetCard(
 }
 
 @Composable
-private fun PriceSourceBadge(portfolio: Portfolio) {
-    val label = priceSourceBadgeLabel(portfolio)
-    val containerColor = when {
-        portfolio.isEstimatedPrice -> MaterialTheme.finance.warning.copy(alpha = 0.18f)
-        portfolio.priceSource == PriceSource.API -> MaterialTheme.finance.income.copy(alpha = 0.18f)
-        else -> MaterialTheme.colorScheme.tertiaryContainer
+internal fun EffectivePriceSourceBadge(source: EffectivePriceSource) {
+    val label = effectivePriceSourceBadgeLabel(source)
+    val containerColor = when (source) {
+        EffectivePriceSource.ESTIMATE -> MaterialTheme.finance.warning.copy(alpha = 0.18f)
+        EffectivePriceSource.LIVE_API, EffectivePriceSource.CACHED_API ->
+            MaterialTheme.finance.income.copy(alpha = 0.18f)
+        EffectivePriceSource.MANUAL -> MaterialTheme.colorScheme.tertiaryContainer
     }
-    val contentColor = when {
-        portfolio.isEstimatedPrice -> MaterialTheme.finance.warning
-        portfolio.priceSource == PriceSource.API -> MaterialTheme.finance.income
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
+    val contentColor = when (source) {
+        EffectivePriceSource.ESTIMATE -> MaterialTheme.finance.warning
+        EffectivePriceSource.LIVE_API, EffectivePriceSource.CACHED_API -> MaterialTheme.finance.income
+        EffectivePriceSource.MANUAL -> MaterialTheme.colorScheme.onTertiaryContainer
     }
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -375,7 +537,7 @@ private fun EmptyPortfolioPlaceholder(onAddClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "Tambahkan saham, reksadana, emas, atau kripto untuk memantau posisi dan memperbarui harga pasar secara manual.",
+                text = "Tambahkan saham, reksadana, emas, atau kripto untuk memantau posisi, melakukan beli/jual aset, serta melihat Floating P/L.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

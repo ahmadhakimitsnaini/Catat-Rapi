@@ -139,20 +139,20 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 ---
 
 ### Sprint 6: Asset Conversion, DCA, Jual Aset & Floating P/L (Modul 3 — Bagian 2)
-- [ ] `[P0]` **IV-02 & IV-03 (Rumus 2.2.4 — Beli Aset & DCA):** Implementasi `BuyInvestmentAssetUseCase` & `@Transaction` di DAO/Repository:
+- [x] `[P0]` **IV-02 & IV-03 (Rumus 2.2.4 — Beli Aset & DCA):** Implementasi `BuyInvestmentAssetUseCase` & `@Transaction` di DAO/Repository:
   - Hitung $\text{Kas keluar} = Q_{\text{beli}} \cdot P_{\text{beli}} + F$.
   - Validasi di dalam transaksi: $\text{Kas keluar} \le \text{Spendable}$.
   - Hitung *Average Buy Price* baru: $\bar{P}_{\text{baru}} = \frac{Q_{\text{lama}} \cdot \bar{P}_{\text{lama}} + Q_{\text{beli}} \cdot P_{\text{beli}} + F}{Q_{\text{lama}} + Q_{\text{beli}}}$ menggunakan `RoundingMode.HALF_UP` (skala minimal 8 digit).
   - Eksekusi atomik: Insert `Transactions` (`INVESTMENT_BUY`) $\rightarrow$ kurangi `Wallets.balance` $\rightarrow$ upsert `Portfolios` $\rightarrow$ insert `InvestmentLogs`.
-- [ ] `[P0]` **IV-04 (Rumus 2.2.4 — Jual Aset):** Implementasi `SellInvestmentAssetUseCase` dalam `@Transaction`:
+- [x] `[P0]` **IV-04 (Rumus 2.2.4 — Jual Aset):** Implementasi `SellInvestmentAssetUseCase` dalam `@Transaction`:
   - Validasi $Q_{\text{jual}} \le Q_{\text{dimiliki}}$.
   - Hitung $\text{Realized P/L} = Q_{\text{jual}} \cdot (P_{\text{jual}} - \bar{P}) - F_{\text{jual}}$.
   - Pertahankan $\bar{P}$ (`avg_buy_price`) bila $Q_{\text{baru}} > 0$, atau reset `avg_buy_price = BigDecimal.ZERO` bila seluruh posisi terjual habis ($Q_{\text{baru}} == 0$).
   - Eksekusi atomik: Insert `Transactions` (`INVESTMENT_SELL`) $\rightarrow$ tambah `Wallets.balance` sebesar hasil bersih $\rightarrow$ kurangi `Portfolios.quantity` $\rightarrow$ insert `InvestmentLogs`.
-- [ ] `[P0]` **IV-05 (Rumus 2.2.4 — Floating P/L & ROI):** Implementasi `CalculatePortfolioValuationUseCase`:
+- [x] `[P0]` **IV-05 (Rumus 2.2.4 — Floating P/L & ROI):** Implementasi `CalculatePortfolioValuationUseCase`:
   - $\text{Floating P/L} = Q \cdot (P_{\text{mkt}} - \bar{P})$ dan $\text{ROI} = \frac{P_{\text{mkt}} - \bar{P}}{\bar{P}} \times 100\%$.
   - Terapkan urutan *fallback* harga (**Bagian 2.5**): harga API terbaru $\rightarrow$ harga API tersimpan $\rightarrow$ harga manual terakhir $\rightarrow$ `avg_buy_price` (ditandai `ESTIMATE`).
-- [ ] `[P0]` Buat UI **Tab 3: Segmen Portofolio**: Ringkasan nilai pasar & total *Floating P/L*, Daftar Aset (indikator warna hijau/merah, lencana `MANUAL`/`API` & waktu harga), Form Beli/Jual dengan pratinjau $\bar{P}_{\text{baru}}$ & *Spendable*, serta layar Detail Aset (`InvestmentLogs`).
+- [x] `[P0]` Buat UI **Tab 3: Segmen Portofolio**: Ringkasan nilai pasar & total *Floating P/L*, Daftar Aset (indikator warna hijau/merah, lencana `MANUAL`/`API` & waktu harga), Form Beli/Jual dengan pratinjau $\bar{P}_{\text{baru}}$ & *Spendable*, serta layar Detail Aset (`InvestmentLogs`).
 
 ---
 
