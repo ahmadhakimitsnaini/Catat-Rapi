@@ -37,7 +37,7 @@ class AutoSweepSurplusUseCase @Inject constructor(
         return combine(
             calculateSpendableBalanceUseCase(),
             savingGoalRepository.observeActiveGoalsWithProgress(),
-            transactionRepository.observeTransactionsInRange(windowStart, now + MILLIS_PER_DAY),
+            transactionRepository.observeTransactionsInRange(windowStart, Long.MAX_VALUE),
             financialPreferencesRepository.observeSettings(),
         ) { spendable, goalsWithProgress, recentTransactions, settings ->
             val currentNow = nowMillisProvider()

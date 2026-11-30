@@ -15,6 +15,7 @@ import com.example.catatrapi.domain.model.TransactionFilter
 import com.example.catatrapi.domain.model.TransactionType
 import com.example.catatrapi.domain.model.Wallet
 import com.example.catatrapi.domain.model.WalletType
+import com.example.catatrapi.domain.repository.AlertNotificationSink
 import com.example.catatrapi.domain.repository.CategoryBudgetRepository
 import com.example.catatrapi.domain.repository.TransactionRepository
 import com.example.catatrapi.domain.usecase.ArchiveWalletUseCase
@@ -77,6 +78,7 @@ class CashflowViewModel @Inject constructor(
     private val calculateMonthlyCashflowSummaryUseCase: CalculateMonthlyCashflowSummaryUseCase,
     private val evaluateCategoryBudgetUseCase: EvaluateCategoryBudgetUseCase,
     private val evaluatePostTransactionAlertsUseCase: EvaluatePostTransactionAlertsUseCase,
+    private val alertNotificationSink: AlertNotificationSink,
     private val categoryBudgetRepository: CategoryBudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val createWalletUseCase: CreateWalletUseCase,
@@ -220,9 +222,19 @@ class CashflowViewModel @Inject constructor(
                     yearMonth = targetMonth.toString(),
                     limitAmount = limitAmount,
                 )
-                evaluateCategoryBudgetUseCase.evaluateAndPersistFlagsForMonth(targetMonth)
-            }.onSuccess {
-                userMessageFlow.value = "Anggaran ${category.labelId} berhasil disimpan."
+                val evaluations = evaluateCategoryBudgetUseCase.evaluateAndPersistFlagsForMonth(targetMonth)
+                val matched = evaluations.firstOrNull { it.budget.category == category }
+                if (matched != null && (matched.shouldTrigger80Alert || matched.shouldTrigger100Alert)) {
+                    alertNotificationSink.notifyBudgetThreshold(matched)
+                }
+                matched
+            }.onSuccess { matched ->
+                val alertSuffix = if (matched != null && (matched.shouldTrigger80Alert || matched.shouldTrigger100Alert)) {
+                    " Peringatan: Anggaran ${category.labelId} telah mencapai ${matched.usagePercentage}%!"
+                } else {
+                    ""
+                }
+                userMessageFlow.value = "Anggaran ${category.labelId} berhasil disimpan.$alertSuffix"
             }.onFailure { err ->
                 userMessageFlow.value = err.message ?: "Gagal menyimpan anggaran kategori."
             }

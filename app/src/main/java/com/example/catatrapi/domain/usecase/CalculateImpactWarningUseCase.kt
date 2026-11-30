@@ -46,7 +46,7 @@ class CalculateImpactWarningUseCase @Inject constructor(
         val now = nowMillisProvider()
         val windowStart = now - EXPENSE_WINDOW_DAYS * MILLIS_PER_DAY
         return combine(
-            transactionRepository.observeTransactionsInRange(windowStart, now + MILLIS_PER_DAY),
+            transactionRepository.observeTransactionsInRange(windowStart, Long.MAX_VALUE),
             transactionRepository.observeEarliestTransactionTimestamp(),
             savingGoalRepository.observeActiveGoalsWithProgress(),
             savingGoalRepository.observeActiveGoalContributions(),
