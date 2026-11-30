@@ -3,6 +3,8 @@ package com.example.catatrapi
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,10 +49,23 @@ class MainActivity : FragmentActivity() {
                     .collectAsStateWithLifecycle(initialValue = null)
 
                 var isUnlocked by rememberSaveable { mutableStateOf(false) }
+                var wasBiometricEnabled by rememberSaveable { mutableStateOf<Boolean?>(null) }
                 var lastBackgroundAt by rememberSaveable { mutableStateOf<Long?>(null) }
                 var authError by remember { mutableStateOf<String?>(null) }
 
                 val currentSettings = settings
+
+                LaunchedEffect(currentSettings?.biometricLockEnabled) {
+                    val active = currentSettings ?: return@LaunchedEffect
+                    if (!active.biometricLockEnabled) {
+                        isUnlocked = true
+                    } else if (wasBiometricEnabled == false) {
+                        // Pengguna baru mengaktifkan kunci biometrik dari dalam sesi aktif; jangan kunci mendadak di tengah sesi.
+                        isUnlocked = true
+                    }
+                    wasBiometricEnabled = active.biometricLockEnabled
+                }
+
                 val isLockRequired = currentSettings != null &&
                         currentSettings.biometricLockEnabled &&
                         !isUnlocked
@@ -105,13 +121,20 @@ class MainActivity : FragmentActivity() {
                 }
 
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    if (isLockRequired) {
-                        LockScreen(
-                            errorMessage = authError,
-                            onUnlockClick = { triggerPrompt() },
-                        )
-                    } else {
-                        CatatRapiAppRoot()
+                    when {
+                        currentSettings == null -> {
+                            // Tahan render layar finansial sampai status kunci keamanan selesai dimuat dari DataStore
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+                        isLockRequired -> {
+                            LockScreen(
+                                errorMessage = authError,
+                                onUnlockClick = { triggerPrompt() },
+                            )
+                        }
+                        else -> {
+                            CatatRapiAppRoot()
+                        }
                     }
                 }
             }

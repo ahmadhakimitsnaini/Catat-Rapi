@@ -27,21 +27,42 @@ class DatabasePassphraseManager @Inject constructor(
         if (keyFile.exists()) {
             val encoded = runCatching { keyFile.readText(Charsets.UTF_8).trim() }.getOrNull()
             val decrypted = encoded?.let { cryptoCipher.decryptBytesOrNull(it) }
-            if (decrypted != null && decrypted.size == PASSPHRASE_LENGTH_BYTES) {
+            if (decrypted != null && isValidPassphraseBytes(decrypted)) {
                 return decrypted
             }
         }
 
-        val generated = ByteArray(PASSPHRASE_LENGTH_BYTES).also { bytes ->
+        val randomSeed = ByteArray(RANDOM_SEED_BYTES).also { bytes ->
             SecureRandom().nextBytes(bytes)
         }
+        // Gunakan 64-byte ASCII Hex (256-bit entropy) agar bebas byte 0x00 dan identik antara ATTACH KEY & SupportOpenHelperFactory
+        val generated = randomSeed.toLowerHexAsciiBytes()
         val encrypted = cryptoCipher.encryptBytes(generated)
         keyFile.writeText(encrypted, Charsets.UTF_8)
         return generated
     }
 
+    private fun isValidPassphraseBytes(bytes: ByteArray): Boolean =
+        bytes.size == PASSPHRASE_LENGTH_BYTES || bytes.size == LEGACY_RAW_PASSPHRASE_LENGTH_BYTES
+
     companion object {
         const val KEY_FILE_NAME = "catatrapi_sqlcipher_key.enc"
-        const val PASSPHRASE_LENGTH_BYTES = 32
+        const val RANDOM_SEED_BYTES = 32
+        const val PASSPHRASE_LENGTH_BYTES = 64
+        const val LEGACY_RAW_PASSPHRASE_LENGTH_BYTES = 32
+        private val HEX_CHARS = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
+
+        fun passphraseToSqlKeyString(passphrase: ByteArray): String =
+            String(passphrase, Charsets.UTF_8)
+
+        private fun ByteArray.toLowerHexAsciiBytes(): ByteArray {
+            val out = ByteArray(size * 2)
+            for (i in indices) {
+                val v = this[i].toInt() and 0xFF
+                out[i * 2] = HEX_CHARS[v ushr 4]
+                out[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+            }
+            return out
+        }
     }
 }

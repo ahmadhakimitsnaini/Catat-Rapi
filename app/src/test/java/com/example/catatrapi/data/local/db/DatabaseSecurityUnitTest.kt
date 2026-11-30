@@ -24,10 +24,21 @@ class DatabaseSecurityUnitTest {
 
             assertEquals(DatabasePassphraseManager.PASSPHRASE_LENGTH_BYTES, firstKey.size)
             assertArrayEquals(firstKey, secondKey)
+            assertFalse("Passphrase tidak boleh mengandung byte 0x00", firstKey.contains(0.toByte()))
+
+            val sqlKeyString = DatabasePassphraseManager.passphraseToSqlKeyString(firstKey)
+            assertEquals(64, sqlKeyString.length)
+            assertTrue(sqlKeyString.all { it in '0'..'9' || it in 'a'..'f' })
+            assertArrayEquals(firstKey, sqlKeyString.toByteArray(Charsets.UTF_8))
 
             val storedFile = File(tempDir, DatabasePassphraseManager.KEY_FILE_NAME)
             assertTrue(storedFile.exists())
             assertTrue(storedFile.readText().contains(":"))
+
+            // Backward compatibility: kunci 32-byte legacy tetap dapat dibaca tanpa diganti
+            val legacyKey = ByteArray(DatabasePassphraseManager.LEGACY_RAW_PASSPHRASE_LENGTH_BYTES) { idx -> (idx + 1).toByte() }
+            storedFile.writeText(crypto.encryptBytes(legacyKey), Charsets.UTF_8)
+            assertArrayEquals(legacyKey, manager.getOrCreatePassphraseInDir(tempDir))
         } finally {
             tempDir.deleteRecursively()
         }

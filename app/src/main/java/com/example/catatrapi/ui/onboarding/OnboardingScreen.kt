@@ -212,10 +212,35 @@ fun OnboardingScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+
+                                Text(
+                                    text = "Tenggat Target",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(3 to "3 Bulan", 6 to "6 Bulan", 12 to "12 Bulan").forEach { (months, label) ->
+                                        FilterChip(
+                                            selected = state.goalDurationMonths == months,
+                                            onClick = { viewModel.onGoalDurationMonthsChange(months) },
+                                            label = { Text(label) },
+                                        )
+                                    }
+                                }
                             }
+                        }
+
+                        state.errorMessage?.let { msg ->
+                            Text(
+                                text = msg,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
 
+                    val hasGoalInput = state.goalNameInput.isNotBlank() || state.goalTargetInput.isNotBlank()
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -223,13 +248,15 @@ fun OnboardingScreen(
                             .padding(top = 24.dp),
                     ) {
                         Button(
-                            onClick = viewModel::finishOnboarding,
+                            onClick = { viewModel.submitOptionalGoalAndFinish() },
+                            enabled = !state.isSubmitting,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Masuk ke Dashboard")
+                            Text(if (hasGoalInput) "Simpan Target & Masuk ke Dashboard" else "Masuk ke Dashboard")
                         }
                         OutlinedButton(
-                            onClick = viewModel::finishOnboarding,
+                            onClick = viewModel::skipOptionalGoal,
+                            enabled = !state.isSubmitting,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Lewati untuk Sekarang")

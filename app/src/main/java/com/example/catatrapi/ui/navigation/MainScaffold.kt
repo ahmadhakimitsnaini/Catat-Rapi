@@ -1,5 +1,10 @@
 package com.example.catatrapi.ui.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +25,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -62,10 +71,15 @@ fun CatatRapiAppRoot(
     mainViewModel: MainViewModel = hiltViewModel(),
 ) {
     val entryState by mainViewModel.entryState.collectAsStateWithLifecycle()
-    var onboardingCompletedManually by remember { mutableStateOf(false) }
+    var isOnboardingInProgress by rememberSaveable { mutableStateOf(false) }
+    var onboardingCompletedManually by rememberSaveable { mutableStateOf(false) }
 
-    when (entryState) {
-        AppEntryState.Loading -> {
+    if (entryState == AppEntryState.NeedsOnboarding && !onboardingCompletedManually) {
+        isOnboardingInProgress = true
+    }
+
+    when {
+        entryState == AppEntryState.Loading && !isOnboardingInProgress -> {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -73,16 +87,15 @@ fun CatatRapiAppRoot(
                 CircularProgressIndicator()
             }
         }
-        AppEntryState.NeedsOnboarding -> {
-            if (onboardingCompletedManually) {
-                MainScaffold()
-            } else {
-                OnboardingScreen(
-                    onOnboardingCompleted = { onboardingCompletedManually = true }
-                )
-            }
+        (entryState == AppEntryState.NeedsOnboarding || isOnboardingInProgress) && !onboardingCompletedManually -> {
+            OnboardingScreen(
+                onOnboardingCompleted = {
+                    onboardingCompletedManually = true
+                    isOnboardingInProgress = false
+                }
+            )
         }
-        AppEntryState.Ready -> {
+        else -> {
             MainScaffold()
         }
     }
@@ -93,6 +106,7 @@ fun MainScaffold(
     cashflowViewModel: CashflowViewModel = hiltViewModel(),
     dashboardViewModel: DashboardViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: MainTab.DASHBOARD.route
@@ -106,6 +120,35 @@ fun MainScaffold(
     var showTransactionSheet by remember { mutableStateOf(false) }
     var initialTransactionType by remember { mutableStateOf<TransactionType?>(null) }
     var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { /* Dievaluasi oleh LocalAlertNotifier saat notifikasi dipicu */ },
+    )
+
+    LaunchedEffect(Unit) {
+        if (!notificationPermissionRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionRequested = true
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasPermission) {
+                runCatching {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
+    // Konsumsi pesan CashflowViewModel di level MainScaffold agar input cepat dari FAB Dashboard tetap menampilkan Snackbar
+    LaunchedEffect(cashflowUiState.userMessage) {
+        cashflowUiState.userMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            cashflowViewModel.consumeUserMessage()
+        }
+    }
 
     // GS-05: Mekanisme Snackbar Undo selama 10 detik pada scope MainScaffold agar tidak putus saat berpindah tab
     fun showAutoSweepUndoSnackbar(

@@ -69,6 +69,33 @@ class WalletUseCasesTest {
         assertEquals(listOf(w1), repo.getActiveWallets().map { it.id })
     }
 
+    @Test
+    fun `update wallet modifies name and type while preserving balance and blocks archived wallet`() = runTest {
+        val repo = InMemoryWalletRepository()
+        val createWallet = CreateWalletUseCase(repo)
+        val updateWallet = UpdateWalletUseCase(repo)
+        val archiveWallet = ArchiveWalletUseCase(repo)
+
+        val w1 = createWallet("BCA Lama", WalletType.BANK, BigDecimal("2500000"))
+        updateWallet(walletId = w1, name = "  BCA Prioritas  ", type = WalletType.EWALLET)
+
+        val updated = repo.getWalletById(w1)!!
+        assertEquals("BCA Prioritas", updated.name)
+        assertEquals(WalletType.EWALLET, updated.type)
+        assertEquals(BigDecimal("2500000"), updated.balance)
+
+        val blankErr = runCatching {
+            updateWallet(walletId = w1, name = "   ", type = WalletType.BANK)
+        }.exceptionOrNull()
+        assertTrue(blankErr is DomainException.InvalidTransactionException)
+
+        archiveWallet(w1)
+        val archivedErr = runCatching {
+            updateWallet(walletId = w1, name = "BCA Aktif Lagi", type = WalletType.BANK)
+        }.exceptionOrNull()
+        assertTrue(archivedErr is DomainException.InvalidTransactionException)
+    }
+
     private class InMemoryWalletRepository(
         private val allocatedGoals: BigDecimal = BigDecimal.ZERO,
     ) : WalletRepository {
