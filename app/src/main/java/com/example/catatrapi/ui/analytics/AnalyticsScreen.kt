@@ -12,19 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.AnalyticsReport
 import com.example.catatrapi.domain.model.AssetClassPerformance
 import com.example.catatrapi.domain.model.CashflowBarBucket
@@ -49,13 +46,25 @@ import com.example.catatrapi.domain.model.MonthlySavingsRatePoint
 import com.example.catatrapi.domain.model.NetWorthRange
 import com.example.catatrapi.domain.model.NetWorthSnapshot
 import com.example.catatrapi.domain.model.TransactionCategory
+import com.example.catatrapi.ui.components.CatatRapiMonthSelector
+import com.example.catatrapi.ui.components.CatatRapiTopAppBar
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DonutChartWithLegend
 import com.example.catatrapi.ui.components.DonutSliceUi
 import com.example.catatrapi.ui.portfolio.formatSignedCurrency
 import com.example.catatrapi.ui.portfolio.formatSignedPercent
-import com.example.catatrapi.ui.theme.finance
+import com.example.catatrapi.ui.theme.CatatChartGold
+import com.example.catatrapi.ui.theme.CatatChartViolet
+import com.example.catatrapi.ui.theme.CatatError
+import com.example.catatrapi.ui.theme.CatatLavender
+import com.example.catatrapi.ui.theme.CatatLime
+import com.example.catatrapi.ui.theme.CatatNeutral
+import com.example.catatrapi.ui.theme.CatatOutline
+import com.example.catatrapi.ui.theme.CatatSuccess
+import com.example.catatrapi.ui.theme.CatatWarning
+import com.example.catatrapi.ui.theme.catatColors
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -67,124 +76,173 @@ private val SHORT_MONTH_YEAR_FMT: DateTimeFormatter = DateTimeFormatter.ofPatter
 private val SNAPSHOT_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", ID_LOCALE)
 
 /**
- * Sprint 7 (DB-03 & DB-04): Tab 4 Analytics
- * - Selektor bulan & perbandingan bulan sebelumnya
- * - Grafik batang Pemasukan vs Pengeluaran mingguan/harian (Vico Chart)
- * - Grafik donat & peringkat Pengeluaran per Kategori
- * - Kalkulasi & tren 6 bulan Savings Rate
- * - Grafik garis Tren Net Worth (1B / 3B / 1T / Semua)
- * - Ringkasan kinerja investasi (Floating P/L & ROI per kelas aset)
+ * Tab 4 Analitik sesuai Figma (3:38610 & 3:34453) dengan seluruh fitur analitik eksisting tetap aktif:
+ * 1. Month Selector bersih
+ * 2. Kartu Pemasukan & Pengeluaran + perbandingan bulan sebelumnya
+ * 3. Kartu "Masuk vs keluar" dengan Vico Bar Chart (#B2F45B & #B3A3FF)
+ * 4. Kartu Hero "Tingkat tabungan" (#B2F45B) + disclaimer
+ * 5. Kartu lanjutan: Pengeluaran per Kategori, Tren 6 Bulan Savings Rate, Tren Net Worth, Kinerja Investasi
  */
 @Composable
 fun AnalyticsScreen(
     uiState: AnalyticsUiState,
+    onOpenSettings: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSelectGranularity: (CashflowChartGranularity) -> Unit,
     onSelectNetWorthRange: (NetWorthRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (uiState.isLoading) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator()
-        }
-        return
-    }
-
-    val report: AnalyticsReport = uiState.report
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    val colors = MaterialTheme.catatColors
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Analytics & Net Worth",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Evaluasi arus kas bulanan, tingkat tabungan, dan pertumbuhan kekayaan",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        CatatRapiTopAppBar(
+            title = "Analitik",
+            trailingIconRes = R.drawable.ic_lucide_settings,
+            trailingContentDescription = "Pengaturan",
+            onTrailingClick = onOpenSettings,
+            showProtectionStrip = true,
+        )
+
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = colors.lime)
             }
+            return@Column
         }
 
-        // 1. Selektor Bulan & Perbandingan Bulan Sebelumnya (DB-03)
-        item {
-            MonthSelectorAndComparisonCard(
-                selectedMonth = report.selectedMonth,
-                comparison = report.monthlyComparison,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-            )
+        val report: AnalyticsReport = uiState.report
+        val monthLabel = remember(report.selectedMonth) {
+            report.selectedMonth.format(MONTH_YEAR_FMT).replaceFirstChar { it.titlecase(ID_LOCALE) }
         }
 
-        // 2. Grafik Batang Pemasukan vs Pengeluaran (Vico Chart)
-        item {
-            CashflowBarChartCard(
-                granularity = report.granularity,
-                buckets = report.cashflowSeries,
-                onSelectGranularity = onSelectGranularity,
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 1. Month Selector bersih (Figma 3:38622)
+                item {
+                    CatatRapiMonthSelector(
+                        monthLabel = monthLabel,
+                        onPreviousMonth = onPreviousMonth,
+                        onNextMonth = onNextMonth,
+                    )
+                }
 
-        // 3. Grafik Donat & Peringkat Pengeluaran per Kategori
-        item {
-            CategoryExpenseBreakdownCard(
-                items = report.categoryExpenseBreakdown,
-                totalExpense = report.totalCategoryExpense,
-            )
-        }
+                // 2. Kartu Ringkasan Pemasukan & Pengeluaran (Figma 3:38626)
+                item {
+                    MonthlyTotalsCard(
+                        selectedMonth = report.selectedMonth,
+                        comparison = report.monthlyComparison,
+                    )
+                }
 
-        // 4. Kalkulasi & Tren 6 Bulan Savings Rate
-        item {
-            SavingsRateTrendCard(
-                currentRate = report.monthlyComparison.currentSavingsRatePercent,
-                previousRate = report.monthlyComparison.previousSavingsRatePercent,
-                points = report.savingsRateTrend6Months,
-            )
-        }
+                // 3. Kartu "Masuk vs keluar" Bar Chart (Figma 3:38635)
+                item {
+                    CashflowBarChartCard(
+                        granularity = report.granularity,
+                        buckets = report.cashflowSeries,
+                        onSelectGranularity = onSelectGranularity,
+                    )
+                }
 
-        // 5. Grafik Garis Tren Net Worth (DB-04: 1B, 3B, 1T, Semua)
-        item {
-            NetWorthTrendCard(
-                selectedRange = report.netWorthRange,
-                snapshots = report.netWorthTrend,
-                onSelectRange = onSelectNetWorthRange,
-            )
-        }
+                // 4. Kartu Hero "Tingkat tabungan" #B2F45B (Figma 3:38661)
+                item {
+                    SavingsRateHeroCard(comparison = report.monthlyComparison)
+                }
 
-        // 6. Ringkasan Kinerja Investasi per Kelas Aset
-        item {
-            InvestmentPerformanceCard(
-                totalMarketValue = report.totalInvestmentMarketValue,
-                totalFloatingPl = report.totalInvestmentFloatingPl,
-                totalRoiPercent = report.totalInvestmentRoiPercent,
-                classes = report.investmentPerformanceByClass,
-            )
+                // 5. Catatan Disclaimer (Figma 3:38667)
+                item {
+                    Text(
+                        text = "Tidak termasuk transfer, setoran target, dan konversi aset.",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = colors.muted,
+                    )
+                }
+
+                // 6. Grafik Donat & Peringkat Pengeluaran per Kategori
+                item {
+                    CategoryExpenseBreakdownCard(
+                        items = report.categoryExpenseBreakdown,
+                        totalExpense = report.totalCategoryExpense,
+                    )
+                }
+
+                // 7. Tren 6 Bulan Savings Rate
+                item {
+                    SavingsRateTrendCard(
+                        currentRate = report.monthlyComparison.currentSavingsRatePercent,
+                        previousRate = report.monthlyComparison.previousSavingsRatePercent,
+                        points = report.savingsRateTrend6Months,
+                    )
+                }
+
+                // 8. Grafik Garis Tren Net Worth (1B / 3B / 1T / Semua)
+                item {
+                    NetWorthTrendCard(
+                        selectedRange = report.netWorthRange,
+                        snapshots = report.netWorthTrend,
+                        onSelectRange = onSelectNetWorthRange,
+                    )
+                }
+
+                // 9. Ringkasan Kinerja Investasi per Kelas Aset
+                item {
+                    InvestmentPerformanceCard(
+                        totalMarketValue = report.totalInvestmentMarketValue,
+                        totalFloatingPl = report.totalInvestmentFloatingPl,
+                        totalRoiPercent = report.totalInvestmentRoiPercent,
+                        classes = report.investmentPerformanceByClass,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MonthSelectorAndComparisonCard(
+private fun MonthlyTotalsCard(
     selectedMonth: YearMonth,
     comparison: MonthlyComparisonSummary,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
 ) {
-    Card(
+    val colors = MaterialTheme.catatColors
+    val prevMonthName = remember(selectedMonth) {
+        selectedMonth.minusMonths(1)
+            .format(DateTimeFormatter.ofPattern("MMMM", ID_LOCALE))
+            .replaceFirstChar { it.titlecase(ID_LOCALE) }
+    }
+    val expenseDiffLine = remember(comparison, prevMonthName) {
+        if (comparison.previousExpense.signum() > 0) {
+            val pct = comparison.expenseDelta
+                .multiply(BigDecimal(100))
+                .divide(comparison.previousExpense, 1, RoundingMode.HALF_UP)
+            "Pengeluaran ${formatSignedPercent(pct)} dari $prevMonthName ${CurrencyFormatter.format(comparison.previousExpense)}"
+        } else {
+            "Perubahan pengeluaran ${formatSignedCurrency(comparison.expenseDelta)} dari $prevMonthName"
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -192,136 +250,49 @@ private fun MonthSelectorAndComparisonCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                IconButton(onClick = onPreviousMonth) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Bulan Sebelumnya",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Text(
-                    text = selectedMonth.format(MONTH_YEAR_FMT)
-                        .replaceFirstChar { it.titlecase(ID_LOCALE) },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                IconButton(onClick = onNextMonth) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Bulan Berikutnya",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MonthlyMetricTile(
-                    title = "Pemasukan",
-                    value = CurrencyFormatter.format(comparison.currentIncome),
-                    deltaText = "${formatSignedCurrency(comparison.incomeDelta)} vs bln lalu",
-                    valueColor = MaterialTheme.finance.income,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
-                MonthlyMetricTile(
-                    title = "Pengeluaran",
-                    value = CurrencyFormatter.format(comparison.currentExpense),
-                    deltaText = "${formatSignedCurrency(comparison.expenseDelta)} vs bln lalu",
-                    valueColor = MaterialTheme.finance.expense,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Column {
-                        Text(
-                            text = "Selisih Bersih Bulan Ini",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = formatSignedCurrency(comparison.currentNetCashflow),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (comparison.currentNetCashflow.signum() >= 0) {
-                                MaterialTheme.finance.income
-                            } else {
-                                MaterialTheme.finance.expense
-                            },
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Savings Rate",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = formatSignedPercent(comparison.currentSavingsRatePercent),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = when {
-                                comparison.currentSavingsRatePercent == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                comparison.currentSavingsRatePercent.signum() >= 0 -> MaterialTheme.finance.income
-                                else -> MaterialTheme.finance.expense
-                            },
-                        )
-                    }
+                    Text(
+                        text = "Pemasukan",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                    Text(
+                        text = CurrencyFormatter.format(comparison.currentIncome),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                        color = colors.success,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Pengeluaran",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                    Text(
+                        text = CurrencyFormatter.format(comparison.currentExpense),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun MonthlyMetricTile(
-    title: String,
-    value: String,
-    deltaText: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-            )
-            Text(
-                text = deltaText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = expenseDiffLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 2,
             )
         }
     }
@@ -333,9 +304,14 @@ private fun CashflowBarChartCard(
     buckets: List<CashflowBarBucket>,
     onSelectGranularity: (CashflowChartGranularity) -> Unit,
 ) {
+    val colors = MaterialTheme.catatColors
     val hasData = buckets.any { it.income.signum() > 0 || it.expense.signum() > 0 }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -346,35 +322,101 @@ private fun CashflowBarChartCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Pemasukan vs Pengeluaran",
+                    text = "Masuk vs keluar",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CashflowChartGranularity.entries.forEach { option ->
                         FilterChip(
                             selected = granularity == option,
                             onClick = { onSelectGranularity(option) },
-                            label = { Text(option.label) },
+                            label = { Text(option.label, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ChartLegendDot(label = "Pemasukan", color = MaterialTheme.finance.income)
-                ChartLegendDot(label = "Pengeluaran", color = MaterialTheme.finance.expense)
-            }
-
             if (!hasData) {
                 Text(
                     text = "Belum ada pemasukan atau pengeluaran pada bulan ini.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 CashflowVicoBarChart(buckets = buckets)
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ChartLegendDot(label = "Pemasukan", color = colors.lime)
+                ChartLegendDot(label = "Pengeluaran", color = colors.lavender)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavingsRateHeroCard(
+    comparison: MonthlyComparisonSummary,
+) {
+    val colors = MaterialTheme.catatColors
+    val rateDisplay = comparison.currentSavingsRatePercent?.let {
+        "${it.setScale(0, RoundingMode.HALF_UP).toPlainString()}%"
+    } ?: "—"
+
+    val deltaPointsSuffix = remember(comparison) {
+        val cur = comparison.currentSavingsRatePercent
+        val prev = comparison.previousSavingsRatePercent
+        if (cur != null && prev != null) {
+            val diff = cur.subtract(prev).setScale(0, RoundingMode.HALF_UP).toInt()
+            when {
+                diff > 0 -> " · naik $diff poin"
+                diff < 0 -> " · turun ${-diff} poin"
+                else -> " · stabil"
+            }
+        } else {
+            ""
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.lime,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Tingkat tabungan",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onAccent,
+                )
+                Text(
+                    text = "Selisih ${CurrencyFormatter.format(comparison.currentNetCashflow)}$deltaPointsSuffix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onAccent,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = rateDisplay,
+                style = MaterialTheme.typography.displaySmall,
+                color = colors.onAccent,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -384,24 +426,29 @@ private fun CategoryExpenseBreakdownCard(
     items: List<CategoryExpenseRankItem>,
     totalExpense: BigDecimal,
 ) {
+    val colors = MaterialTheme.catatColors
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Pengeluaran per Kategori",
+                text = "Pengeluaran per kategori",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                color = colors.text,
             )
 
             if (items.isEmpty()) {
                 Text(
                     text = "Belum ada pengeluaran tercatat pada bulan ini.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 val slices = remember(items) {
@@ -417,10 +464,12 @@ private fun CategoryExpenseBreakdownCard(
                 }
                 DonutChartWithLegend(
                     slices = slices,
-                    centerTitle = "Total Keluar",
+                    centerTitle = "Total keluar",
                     centerValue = CurrencyFormatter.format(totalExpense),
                     selectedSliceId = selectedCategoryId,
                     onSliceSelect = { selectedCategoryId = it },
+                    chartSize = 148.dp,
+                    strokeWidth = 22.dp,
                 )
             }
         }
@@ -433,9 +482,14 @@ private fun SavingsRateTrendCard(
     previousRate: BigDecimal?,
     points: List<MonthlySavingsRatePoint>,
 ) {
+    val colors = MaterialTheme.catatColors
     val hasAnyIncome = points.any { it.savingsRatePercent != null }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -445,34 +499,33 @@ private fun SavingsRateTrendCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Tren Savings Rate (6 Bulan)",
+                        text = "Tren tingkat tabungan (6 bulan)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        color = colors.text,
                     )
                     Text(
-                        text = "Rumus: (Pemasukan − Pengeluaran) / Pemasukan",
+                        text = "(Pemasukan − Pengeluaran) / Pemasukan",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.muted,
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = formatSignedPercent(currentRate),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
                         color = when {
-                            currentRate == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                            currentRate.signum() >= 0 -> MaterialTheme.finance.income
-                            else -> MaterialTheme.finance.expense
+                            currentRate == null -> colors.muted
+                            currentRate.signum() >= 0 -> colors.success
+                            else -> colors.error
                         },
                     )
                     previousRate?.let { prev ->
                         Text(
                             text = "Bln lalu: ${formatSignedPercent(prev)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = colors.muted,
                         )
                     }
                 }
@@ -480,14 +533,14 @@ private fun SavingsRateTrendCard(
 
             if (!hasAnyIncome) {
                 Text(
-                    text = "Catat pemasukan bulanan untuk melihat tren Savings Rate 6 bulan terakhir.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "Catat pemasukan bulanan untuk melihat tren 6 bulan terakhir.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 SavingsRateTrendVicoChart(points = points)
 
-                HorizontalDivider()
+                HorizontalDivider(color = colors.outline)
 
                 points.forEach { pt ->
                     Row(
@@ -499,16 +552,15 @@ private fun SavingsRateTrendCard(
                             text = pt.yearMonth.format(SHORT_MONTH_YEAR_FMT)
                                 .replaceFirstChar { it.titlecase(ID_LOCALE) },
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
+                            color = colors.muted,
                         )
                         Text(
                             text = formatSignedPercent(pt.savingsRatePercent),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = when {
-                                pt.savingsRatePercent == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                pt.savingsRatePercent.signum() >= 0 -> MaterialTheme.finance.income
-                                else -> MaterialTheme.finance.expense
+                                pt.savingsRatePercent == null -> colors.muted
+                                pt.savingsRatePercent.signum() >= 0 -> colors.success
+                                else -> colors.error
                             },
                         )
                     }
@@ -524,6 +576,7 @@ private fun NetWorthTrendCard(
     snapshots: List<NetWorthSnapshot>,
     onSelectRange: (NetWorthRange) -> Unit,
 ) {
+    val colors = MaterialTheme.catatColors
     val firstSnap = snapshots.firstOrNull()
     val lastSnap = snapshots.lastOrNull()
     val rangeDelta = if (firstSnap != null && lastSnap != null && snapshots.size >= 2) {
@@ -532,15 +585,19 @@ private fun NetWorthTrendCard(
         null
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Tren Net Worth",
+                text = "Tren kekayaan",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                color = colors.text,
             )
 
             Row(
@@ -551,16 +608,16 @@ private fun NetWorthTrendCard(
                     FilterChip(
                         selected = selectedRange == range,
                         onClick = { onSelectRange(range) },
-                        label = { Text(range.label) },
+                        label = { Text(range.label, style = MaterialTheme.typography.labelSmall) },
                     )
                 }
             }
 
             if (snapshots.isEmpty()) {
                 Text(
-                    text = "Belum ada snapshot Net Worth pada rentang ${selectedRange.label}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "Belum ada snapshot kekayaan pada rentang ${selectedRange.label}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 Row(
@@ -570,14 +627,14 @@ private fun NetWorthTrendCard(
                 ) {
                     Column {
                         Text(
-                            text = "Net Worth Terakhir",
+                            text = "Kekayaan terakhir",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.muted,
                         )
                         Text(
                             text = CurrencyFormatter.format(lastSnap!!.netWorth),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            color = colors.text,
                         )
                     }
                     if (rangeDelta != null) {
@@ -585,17 +642,12 @@ private fun NetWorthTrendCard(
                             Text(
                                 text = "Perubahan (${selectedRange.label})",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.muted,
                             )
                             Text(
                                 text = formatSignedCurrency(rangeDelta),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (rangeDelta.signum() >= 0) {
-                                    MaterialTheme.finance.income
-                                } else {
-                                    MaterialTheme.finance.expense
-                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (rangeDelta.signum() >= 0) colors.success else colors.error,
                             )
                         }
                     }
@@ -606,9 +658,9 @@ private fun NetWorthTrendCard(
                 } else {
                     val onlyDate = LocalDate.ofEpochDay(lastSnap!!.dateEpochDay).format(SNAPSHOT_DATE_FMT)
                     Text(
-                        text = "Snapshot tercatat pada $onlyDate. Grafik garis tren akan muncul setelah minimal 2 hari snapshot terkumpul.",
+                        text = "Snapshot tercatat pada $onlyDate. Grafik garis akan muncul setelah minimal 2 hari snapshot terkumpul.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.muted,
                     )
                 }
             }
@@ -623,28 +675,29 @@ private fun InvestmentPerformanceCard(
     totalRoiPercent: BigDecimal?,
     classes: List<AssetClassPerformance>,
 ) {
-    val totalColor = if (totalFloatingPl.signum() >= 0) {
-        MaterialTheme.finance.income
-    } else {
-        MaterialTheme.finance.expense
-    }
+    val colors = MaterialTheme.catatColors
+    val totalColor = if (totalFloatingPl.signum() >= 0) colors.success else colors.error
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Kinerja Investasi per Kelas Aset",
+                text = "Kinerja investasi per kelas aset",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                color = colors.text,
             )
 
             if (classes.isEmpty()) {
                 Text(
                     text = "Belum ada aset investasi di portofolio.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 Row(
@@ -653,39 +706,34 @@ private fun InvestmentPerformanceCard(
                 ) {
                     Column {
                         Text(
-                            text = "Total Nilai Pasar",
+                            text = "Total nilai pasar",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.muted,
                         )
                         Text(
                             text = CurrencyFormatter.format(totalMarketValue),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            color = colors.text,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "Total Floating P/L & ROI",
+                            text = "Floating P/L & ROI",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.muted,
                         )
                         Text(
                             text = "${formatSignedCurrency(totalFloatingPl)} (${formatSignedPercent(totalRoiPercent)})",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
                             color = totalColor,
                         )
                     }
                 }
 
-                HorizontalDivider()
+                HorizontalDivider(color = colors.outline)
 
                 classes.forEach { item ->
-                    val plColor = if (item.floatingPl.signum() >= 0) {
-                        MaterialTheme.finance.income
-                    } else {
-                        MaterialTheme.finance.expense
-                    }
+                    val plColor = if (item.floatingPl.signum() >= 0) colors.success else colors.error
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -694,21 +742,20 @@ private fun InvestmentPerformanceCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${item.assetType.label} (${item.assetCount} aset)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.text,
                             )
                             Text(
-                                text = "Nilai: ${CurrencyFormatter.format(item.marketValue)} • Modal: ${CurrencyFormatter.format(item.costBasis)}",
+                                text = "Nilai ${CurrencyFormatter.format(item.marketValue)} · Modal ${CurrencyFormatter.format(item.costBasis)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.muted,
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = formatSignedCurrency(item.floatingPl),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = plColor,
                             )
                             Text(
@@ -732,7 +779,7 @@ private fun ChartLegendDot(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(10.dp)
+                .size(8.dp)
                 .clip(CircleShape)
                 .background(color),
         )
@@ -740,20 +787,20 @@ private fun ChartLegendDot(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = color,
         )
     }
 }
 
 private fun colorForExpenseCategory(category: TransactionCategory): Color = when (category) {
-    TransactionCategory.FOOD_BEVERAGE -> Color(0xFFE53935)
-    TransactionCategory.TRANSPORTATION -> Color(0xFF1E88E5)
-    TransactionCategory.BILLS_UTILITIES -> Color(0xFFFB8C00)
-    TransactionCategory.SHOPPING -> Color(0xFF8E24AA)
-    TransactionCategory.ENTERTAINMENT -> Color(0xFF00ACC1)
-    TransactionCategory.HEALTH -> Color(0xFF43A047)
-    TransactionCategory.EDUCATION -> Color(0xFF3949AB)
-    TransactionCategory.SUBSCRIPTION -> Color(0xFFD81B60)
-    TransactionCategory.ADMIN_FEE -> Color(0xFF6D4C41)
-    else -> Color(0xFF546E7A)
+    TransactionCategory.FOOD_BEVERAGE -> CatatLime
+    TransactionCategory.TRANSPORTATION -> CatatLavender
+    TransactionCategory.BILLS_UTILITIES -> CatatChartViolet
+    TransactionCategory.SHOPPING -> CatatChartGold
+    TransactionCategory.ENTERTAINMENT -> CatatSuccess
+    TransactionCategory.HEALTH -> CatatWarning
+    TransactionCategory.EDUCATION -> CatatError
+    TransactionCategory.SUBSCRIPTION -> CatatNeutral
+    TransactionCategory.ADMIN_FEE -> CatatOutline
+    else -> CatatNeutral
 }
