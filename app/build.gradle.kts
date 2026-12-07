@@ -1,9 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
     alias(libs.plugins.hilt)
+}
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(::load)
+    }
+}
+
+fun readApiKey(name: String): String {
+    val raw = localProperties.getProperty(name)
+        ?: System.getenv(name)
+        ?: ""
+    val escaped = raw.trim().replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
 }
 
 android {
@@ -20,6 +37,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "TIINGO_API_KEY", readApiKey("TIINGO_API_KEY"))
+        buildConfigField("String", "COINMARKETCAP_API_KEY", readApiKey("COINMARKETCAP_API_KEY"))
+        buildConfigField("String", "METALPRICE_API_KEY", readApiKey("METALPRICE_API_KEY"))
+        buildConfigField("String", "MARKETSTACK_API_KEY", readApiKey("MARKETSTACK_API_KEY"))
     }
 
     buildTypes {
@@ -35,6 +57,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     sourceSets {
         getByName("androidTest") {
@@ -96,10 +119,17 @@ dependencies {
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.androidx.work.runtime.ktx)
 
+    // Networking & Market Price API (Sprint 8 — IV-07, NFR-S6, NFR-S7)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.gson)
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

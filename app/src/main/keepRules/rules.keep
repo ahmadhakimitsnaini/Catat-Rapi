@@ -4,3 +4,11 @@
 # Keep SQLCipher JNI classes and methods (NFR-S2)
 -keep class net.zetetic.database.** { *; }
 -dontwarn net.zetetic.database.**
+
+# Keep Market Price API DTOs & Retrofit interfaces (Sprint 8 — IV-07)
+-keep class com.example.catatrapi.data.remote.dto.** { *; }
+-keepattributes Signature, InnerClasses, EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}

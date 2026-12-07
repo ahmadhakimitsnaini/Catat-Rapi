@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
@@ -70,6 +72,7 @@ fun PortfolioContent(
     onSellAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
         { _, _, _, _, _ -> },
     onOpenAssetDetail: (portfolioId: Long) -> Unit = {},
+    onSyncMarketPrices: () -> Unit = {},
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,7 +99,28 @@ fun PortfolioContent(
                 text = "Portofolio Investasi",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (uiState.valuations.isNotEmpty()) {
+                IconButton(
+                    onClick = onSyncMarketPrices,
+                    enabled = !uiState.isSyncingPrices,
+                ) {
+                    if (uiState.isSyncingPrices) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = "Sinkronkan Harga Pasar",
+                        )
+                    }
+                }
+            }
             FilledTonalButton(onClick = { showAddSheet = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("Tambah Aset")

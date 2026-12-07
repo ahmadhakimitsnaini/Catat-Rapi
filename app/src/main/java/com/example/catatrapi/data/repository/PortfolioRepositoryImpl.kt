@@ -10,6 +10,12 @@ import com.example.catatrapi.data.local.entity.PortfolioEntity
 import com.example.catatrapi.data.local.entity.TransactionEntity
 import com.example.catatrapi.data.mapper.toDomain
 import com.example.catatrapi.data.mapper.toEntity
+import com.example.catatrapi.data.remote.api.MarketPriceFetchRequest
+import com.example.catatrapi.data.remote.api.MarketPriceFetchResult
+import com.example.catatrapi.data.remote.api.MarketPriceRemoteDataSource
+import com.example.catatrapi.data.remote.api.NoOpMarketPriceRemoteDataSource
+import com.example.catatrapi.domain.model.AssetPriceSyncOutcome
+import com.example.catatrapi.domain.model.AssetSyncStatus
 import com.example.catatrapi.domain.model.AssetType
 import com.example.catatrapi.domain.model.BuyAssetResult
 import com.example.catatrapi.domain.model.BuyAssetTarget
@@ -17,6 +23,7 @@ import com.example.catatrapi.domain.model.BuyInvestmentAssetRequest
 import com.example.catatrapi.domain.model.DomainException
 import com.example.catatrapi.domain.model.InvestmentLog
 import com.example.catatrapi.domain.model.InvestmentLogType
+import com.example.catatrapi.domain.model.MarketPriceSyncSummary
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
 import com.example.catatrapi.domain.model.SellAssetResult
@@ -43,6 +50,7 @@ class PortfolioRepositoryImpl @Inject constructor(
     private val walletDao: WalletDao,
     private val transactionDao: TransactionDao,
     private val allocationProvider: FinancialAllocationProvider,
+    private val marketPriceRemoteDataSource: MarketPriceRemoteDataSource = NoOpMarketPriceRemoteDataSource,
 ) : PortfolioRepository {
 
     override fun observePortfolios(): Flow<List<Portfolio>> =
@@ -328,6 +336,176 @@ class PortfolioRepositoryImpl @Inject constructor(
                 realizedPl = calc.realizedPl,
             )
         }
+    }
+
+    override suspend fun syncMarketPrices(now: Long): MarketPriceSyncSummary {
+        val entities = portfolioDao.getAllPortfolios()
+        if (entities.isEmpty()) {
+            return MarketPriceSyncSummary(syncedAtMillis = now)
+        }
+
+        // NFR-S6 & NFR-S7: Hanya kirim tipe aset, simbol, dan satuan — tanpa data keuangan pribadi.
+        val requests = entities.map { entity ->
+            MarketPriceFetchRequest(
+                portfolioId = entity.id,
+                assetType = entity.assetType,
+                symbol = entity.symbol,
+                unit = entity.unit,
+            )
+        }
+
+        val fetchResults = runCatching {
+            marketPriceRemoteDataSource.fetchPrices(requests = requests, nowMillis = now)
+        }.getOrElse { err ->
+            val reason = err.message ?: "Koneksi gagal saat menyinkronkan harga pasar."
+            val failedOutcomes = entities.map { entity ->
+                AssetPriceSyncOutcome(
+                    portfolioId = entity.id,
+                    symbol = entity.symbol,
+                    status = AssetSyncStatus.FAILED_PRESERVED_CACHE,
+                    message = reason,
+                )
+            }
+            return MarketPriceSyncSummary(
+                totalRequested = entities.size,
+                updatedCount = 0,
+                skippedCount = 0,
+                failedCount = failedOutcomes.size,
+                outcomes = failedOutcomes,
+                syncedAtMillis = now,
+            )
+        }
+
+        val outcomes = persistSuccessfulApiPrices(
+            entities = entities,
+            fetchResults = fetchResults,
+        )
+
+        return MarketPriceSyncSummary(
+            totalRequested = entities.size,
+            updatedCount = outcomes.count { it.status == AssetSyncStatus.UPDATED },
+            skippedCount = outcomes.count { it.status == AssetSyncStatus.SKIPPED_UNSUPPORTED },
+            failedCount = outcomes.count { it.status == AssetSyncStatus.FAILED_PRESERVED_CACHE },
+            outcomes = outcomes,
+            syncedAtMillis = now,
+        )
+    }
+
+    override suspend fun syncAssetMarketPrice(
+        portfolioId: Long,
+        now: Long,
+    ): AssetPriceSyncOutcome {
+        val entity = portfolioDao.getPortfolioById(portfolioId)
+            ?: throw DomainException.PortfolioAssetNotFoundException()
+
+        val request = MarketPriceFetchRequest(
+            portfolioId = entity.id,
+            assetType = entity.assetType,
+            symbol = entity.symbol,
+            unit = entity.unit,
+        )
+
+        val fetchResults = runCatching {
+            marketPriceRemoteDataSource.fetchPrices(requests = listOf(request), nowMillis = now)
+        }.getOrElse { err ->
+            return AssetPriceSyncOutcome(
+                portfolioId = entity.id,
+                symbol = entity.symbol,
+                status = AssetSyncStatus.FAILED_PRESERVED_CACHE,
+                message = err.message ?: "Koneksi gagal saat menyinkronkan harga ${entity.symbol}.",
+            )
+        }
+
+        return persistSuccessfulApiPrices(
+            entities = listOf(entity),
+            fetchResults = fetchResults,
+        ).first()
+    }
+
+    /**
+     * Menyimpan hanya harga API valid (`price > 0`) ke Room dalam satu transaksi.
+     * Aset yang gagal/tidak didukung sengaja TIDAK disentuh agar harga terakhir di Room tetap utuh (Bagian 2.5 PRD).
+     */
+    private suspend fun persistSuccessfulApiPrices(
+        entities: List<PortfolioEntity>,
+        fetchResults: Map<Long, MarketPriceFetchResult>,
+    ): List<AssetPriceSyncOutcome> {
+        val validSuccesses = LinkedHashMap<Long, MarketPriceFetchResult.Success>()
+        val outcomes = ArrayList<AssetPriceSyncOutcome>(entities.size)
+
+        for (entity in entities) {
+            when (val result = fetchResults[entity.id]) {
+                is MarketPriceFetchResult.Success -> {
+                    if (result.priceIdr.signum() > 0) {
+                        validSuccesses[entity.id] = result
+                        outcomes.add(
+                            AssetPriceSyncOutcome(
+                                portfolioId = entity.id,
+                                symbol = entity.symbol,
+                                status = AssetSyncStatus.UPDATED,
+                                updatedPrice = result.priceIdr,
+                                updatedAt = result.fetchedAtMillis,
+                                providerName = result.providerName,
+                            )
+                        )
+                    } else {
+                        outcomes.add(
+                            AssetPriceSyncOutcome(
+                                portfolioId = entity.id,
+                                symbol = entity.symbol,
+                                status = AssetSyncStatus.FAILED_PRESERVED_CACHE,
+                                message = "Harga API tidak valid (<= 0); harga tersimpan dipertahankan.",
+                            )
+                        )
+                    }
+                }
+                is MarketPriceFetchResult.Unsupported -> {
+                    outcomes.add(
+                        AssetPriceSyncOutcome(
+                            portfolioId = entity.id,
+                            symbol = entity.symbol,
+                            status = AssetSyncStatus.SKIPPED_UNSUPPORTED,
+                            message = result.reason,
+                        )
+                    )
+                }
+                is MarketPriceFetchResult.Failure -> {
+                    outcomes.add(
+                        AssetPriceSyncOutcome(
+                            portfolioId = entity.id,
+                            symbol = entity.symbol,
+                            status = AssetSyncStatus.FAILED_PRESERVED_CACHE,
+                            message = result.reason,
+                        )
+                    )
+                }
+                null -> {
+                    outcomes.add(
+                        AssetPriceSyncOutcome(
+                            portfolioId = entity.id,
+                            symbol = entity.symbol,
+                            status = AssetSyncStatus.FAILED_PRESERVED_CACHE,
+                            message = "Tidak ada respons harga untuk ${entity.symbol}; harga tersimpan dipertahankan.",
+                        )
+                    )
+                }
+            }
+        }
+
+        if (validSuccesses.isNotEmpty()) {
+            database.withTransaction {
+                for ((portfolioId, success) in validSuccesses) {
+                    portfolioDao.updatePrice(
+                        portfolioId = portfolioId,
+                        lastPrice = success.priceIdr,
+                        lastPriceAt = success.fetchedAtMillis,
+                        priceSource = PriceSource.API,
+                    )
+                }
+            }
+        }
+
+        return outcomes
     }
 
     override fun observeInvestmentLogs(portfolioId: Long): Flow<List<InvestmentLog>> =

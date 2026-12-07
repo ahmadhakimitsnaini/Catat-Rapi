@@ -3,6 +3,7 @@ package com.example.catatrapi.ui.portfolio
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.catatrapi.domain.model.AssetSyncStatus
 import com.example.catatrapi.domain.model.AssetValuation
 import com.example.catatrapi.domain.model.InvestmentLog
 import com.example.catatrapi.domain.model.InvestmentLogType
@@ -14,6 +15,7 @@ import com.example.catatrapi.domain.usecase.BuyInvestmentAssetUseCase
 import com.example.catatrapi.domain.usecase.CalculatePortfolioValuationUseCase
 import com.example.catatrapi.domain.usecase.CalculateSpendableBalanceUseCase
 import com.example.catatrapi.domain.usecase.SellInvestmentAssetUseCase
+import com.example.catatrapi.domain.usecase.SyncPortfolioMarketPricesUseCase
 import com.example.catatrapi.domain.usecase.UpdateManualAssetPriceUseCase
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 
 data class PortfolioDetailUiState(
     val isLoading: Boolean = true,
+    val isSyncingPrice: Boolean = false,
     val valuation: AssetValuation? = null,
     val logs: List<InvestmentLog> = emptyList(),
     val totalRealizedPl: BigDecimal = BigDecimal.ZERO,
@@ -46,24 +49,32 @@ class PortfolioDetailViewModel @Inject constructor(
     private val buyInvestmentAssetUseCase: BuyInvestmentAssetUseCase,
     private val sellInvestmentAssetUseCase: SellInvestmentAssetUseCase,
     private val updateManualAssetPriceUseCase: UpdateManualAssetPriceUseCase,
+    private val syncPortfolioMarketPricesUseCase: SyncPortfolioMarketPricesUseCase,
 ) : ViewModel() {
 
     private val portfolioId: Long = checkNotNull(savedStateHandle.get<Long>(PortfolioRoutes.PORTFOLIO_ID_ARG)) {
         "Argumen portfolioId wajib ada."
     }
 
+    private val isSyncingPriceFlow = MutableStateFlow(false)
     private val userMessageFlow = MutableStateFlow<String?>(null)
+
+    private val syncAndMessageFlow = combine(
+        isSyncingPriceFlow,
+        userMessageFlow,
+    ) { isSyncing, message -> isSyncing to message }
 
     val uiState: StateFlow<PortfolioDetailUiState> = combine(
         calculatePortfolioValuationUseCase.observeAssetValuation(portfolioId),
         portfolioRepository.observeInvestmentLogs(portfolioId),
         walletRepository.observeActiveWallets(),
         calculateSpendableBalanceUseCase(),
-        userMessageFlow,
-    ) { valuation, logs, wallets, spendable, message ->
+        syncAndMessageFlow,
+    ) { valuation, logs, wallets, spendable, (isSyncing, message) ->
         val totalRealizedPl = computeTotalRealizedPl(logs)
         PortfolioDetailUiState(
             isLoading = false,
+            isSyncingPrice = isSyncing,
             valuation = valuation,
             logs = logs,
             totalRealizedPl = totalRealizedPl,
@@ -133,6 +144,34 @@ class PortfolioDetailViewModel @Inject constructor(
                 .onFailure { err ->
                     userMessageFlow.value = err.message ?: "Harga aset gagal diperbarui."
                 }
+        }
+    }
+
+    fun syncMarketPrice() {
+        if (isSyncingPriceFlow.value) return
+        viewModelScope.launch {
+            isSyncingPriceFlow.value = true
+            try {
+                runCatching {
+                    syncPortfolioMarketPricesUseCase.syncSingleAsset(portfolioId = portfolioId)
+                }
+                    .onSuccess { outcome ->
+                        userMessageFlow.value = when (outcome.status) {
+                            AssetSyncStatus.UPDATED ->
+                                "Harga pasar ${outcome.symbol} diperbarui dari ${outcome.providerName ?: "API"}."
+                            AssetSyncStatus.SKIPPED_UNSUPPORTED ->
+                                outcome.message ?: "Simbol ${outcome.symbol} belum didukung API; harga terakhir dipertahankan."
+                            AssetSyncStatus.FAILED_PRESERVED_CACHE ->
+                                "Gagal menyinkronkan ${outcome.symbol}; harga terakhir yang tersimpan tetap digunakan."
+                        }
+                    }
+                    .onFailure { err ->
+                        userMessageFlow.value = err.message
+                            ?: "Gagal menyinkronkan harga; harga terakhir tetap digunakan."
+                    }
+            } finally {
+                isSyncingPriceFlow.value = false
+            }
         }
     }
 

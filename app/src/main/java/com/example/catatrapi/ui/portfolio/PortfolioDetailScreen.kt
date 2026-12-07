@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +55,7 @@ fun PortfolioDetailScreen(
     onBuy: (walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit,
     onSell: (walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit,
     onUpdateManualPrice: (newPrice: BigDecimal) -> Unit,
+    onSyncMarketPrice: () -> Unit = {},
     onConsumeMessage: () -> Unit,
 ) {
     var tradeMode by remember { mutableStateOf<InvestmentTradeMode?>(null) }
@@ -141,6 +144,22 @@ fun PortfolioDetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        IconButton(
+                            onClick = onSyncMarketPrice,
+                            enabled = !uiState.isSyncingPrice,
+                        ) {
+                            if (uiState.isSyncingPrice) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = "Sinkronkan Harga Pasar",
+                                )
+                            }
                         }
                         EffectivePriceSourceBadge(source = valuation.effectivePriceSource)
                     }

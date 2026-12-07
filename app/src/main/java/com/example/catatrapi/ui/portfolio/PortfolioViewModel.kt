@@ -14,6 +14,7 @@ import com.example.catatrapi.domain.usecase.CalculatePortfolioValuationUseCase
 import com.example.catatrapi.domain.usecase.CalculateSpendableBalanceUseCase
 import com.example.catatrapi.domain.usecase.ObservePortfolioAssetsUseCase
 import com.example.catatrapi.domain.usecase.SellInvestmentAssetUseCase
+import com.example.catatrapi.domain.usecase.SyncPortfolioMarketPricesUseCase
 import com.example.catatrapi.domain.usecase.UpdateManualAssetPriceUseCase
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,6 +39,7 @@ data class PortfolioUiState(
     val wallets: List<Wallet> = emptyList(),
     val spendable: SpendableBalance = SpendableBalance(totalWalletBalance = BigDecimal.ZERO),
     val isLoading: Boolean = true,
+    val isSyncingPrices: Boolean = false,
     val userMessage: String? = null,
 )
 
@@ -50,20 +52,24 @@ class PortfolioViewModel @Inject constructor(
     private val updateManualAssetPriceUseCase: UpdateManualAssetPriceUseCase,
     private val buyInvestmentAssetUseCase: BuyInvestmentAssetUseCase,
     private val sellInvestmentAssetUseCase: SellInvestmentAssetUseCase,
+    private val syncPortfolioMarketPricesUseCase: SyncPortfolioMarketPricesUseCase,
 ) : ViewModel() {
 
+    private val isSyncingPricesFlow = MutableStateFlow(false)
     private val userMessageFlow = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<PortfolioUiState> = combine(
         observePortfolioAssetsUseCase(),
         walletRepository.observeActiveWallets(),
         calculateSpendableBalanceUseCase(),
+        isSyncingPricesFlow,
         userMessageFlow,
-    ) { assets, wallets, spendable, message ->
+    ) { assets, wallets, spendable, isSyncing, message ->
         buildPortfolioUiState(
             assets = assets,
             wallets = wallets,
             spendable = spendable,
+            isSyncingPrices = isSyncing,
             userMessage = message,
         )
     }.stateIn(
@@ -173,6 +179,36 @@ class PortfolioViewModel @Inject constructor(
         }
     }
 
+    fun syncMarketPrices() {
+        if (isSyncingPricesFlow.value) return
+        viewModelScope.launch {
+            isSyncingPricesFlow.value = true
+            try {
+                runCatching {
+                    syncPortfolioMarketPricesUseCase()
+                }
+                    .onSuccess { summary ->
+                        userMessageFlow.value = when {
+                            summary.totalRequested == 0 ->
+                                "Belum ada aset untuk disinkronkan."
+                            summary.isAllSucceeded ->
+                                "Harga pasar ${summary.updatedCount} aset berhasil diperbarui dari API."
+                            summary.hasAnyUpdate ->
+                                "${summary.updatedCount} aset diperbarui, ${summary.failedCount + summary.skippedCount} aset tetap memakai harga terakhir."
+                            else ->
+                                "Sinkronisasi harga gagal; harga terakhir yang tersimpan tetap digunakan."
+                        }
+                    }
+                    .onFailure { err ->
+                        userMessageFlow.value = err.message
+                            ?: "Sinkronisasi harga gagal; harga terakhir yang tersimpan tetap digunakan."
+                    }
+            } finally {
+                isSyncingPricesFlow.value = false
+            }
+        }
+    }
+
     fun consumeUserMessage() {
         userMessageFlow.value = null
     }
@@ -182,6 +218,7 @@ internal fun buildPortfolioUiState(
     assets: List<Portfolio>,
     wallets: List<Wallet> = emptyList(),
     spendable: SpendableBalance = SpendableBalance(totalWalletBalance = BigDecimal.ZERO),
+    isSyncingPrices: Boolean = false,
     userMessage: String? = null,
     now: Long = System.currentTimeMillis(),
 ): PortfolioUiState {
@@ -201,6 +238,7 @@ internal fun buildPortfolioUiState(
         wallets = wallets,
         spendable = spendable,
         isLoading = false,
+        isSyncingPrices = isSyncingPrices,
         userMessage = userMessage,
     )
 }

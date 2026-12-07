@@ -64,6 +64,7 @@ fun GoalsScreen(
     onSellPortfolioAsset: (portfolioId: Long, walletId: Long, quantity: BigDecimal, price: BigDecimal, fee: BigDecimal) -> Unit =
         { _, _, _, _, _ -> },
     onOpenPortfolioAsset: (portfolioId: Long) -> Unit = {},
+    onSyncPortfolioMarketPrices: () -> Unit = {},
     onConsumePortfolioMessage: () -> Unit = {},
 ) {
     var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
@@ -103,6 +104,7 @@ fun GoalsScreen(
                 onBuyAsset = onBuyPortfolioAsset,
                 onSellAsset = onSellPortfolioAsset,
                 onOpenAssetDetail = onOpenPortfolioAsset,
+                onSyncMarketPrices = onSyncPortfolioMarketPrices,
                 onConsumeMessage = onConsumePortfolioMessage,
             )
             return@Column

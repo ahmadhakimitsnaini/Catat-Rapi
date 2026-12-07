@@ -179,10 +179,10 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 *Target: Sprint 8 – Sprint 10 | Fokus: Integrasi API harga pasar, otomasi WorkManager, ekspor laporan, dan persiapan rilis.*
 
 ### Sprint 8: Market Price API Integration & Offline Caching
-- [ ] `[P1]` Tetapkan penyedia API harga pasar untuk Saham Indonesia, Reksadana, Emas, dan Kripto.
-- [ ] `[P1]` Konfigurasi `Retrofit` + `OkHttp` dengan HTTPS wajib, *cache* HTTP, dan tanpa pengiriman data keuangan pribadi — hanya mengirimkan simbol aset (**NFR-S6, NFR-S7**).
-- [ ] `[P1]` **IV-07:** Implementasi sinkronisasi harga di `PortfolioRepository`: ambil harga dari API $\rightarrow$ simpan ke kolom `last_price`, `last_price_at`, dan `price_source = API` di Room $\rightarrow$ UI membaca ulang secara reaktif dari Room.
-- [ ] `[P1]` Pastikan kegagalan jaringan tidak menghapus/menolkan harga terakhir di Room dan tetap mengikuti hierarki *fallback* (**Bagian 2.5**).
+- [x] `[P1]` Tetapkan penyedia API harga pasar untuk Saham Indonesia, Reksadana, Emas, dan Kripto.
+- [x] `[P1]` Konfigurasi `Retrofit` + `OkHttp` dengan HTTPS wajib, *cache* HTTP, dan tanpa pengiriman data keuangan pribadi — hanya mengirimkan simbol aset (**NFR-S6, NFR-S7**).
+- [x] `[P1]` **IV-07:** Implementasi sinkronisasi harga di `PortfolioRepository`: ambil harga dari API $\rightarrow$ simpan ke kolom `last_price`, `last_price_at`, dan `price_source = API` di Room $\rightarrow$ UI membaca ulang secara reaktif dari Room.
+- [x] `[P1]` Pastikan kegagalan jaringan tidak menghapus/menolkan harga terakhir di Room dan tetap mengikuti hierarki *fallback* (**Bagian 2.5**).
 
 ---
 

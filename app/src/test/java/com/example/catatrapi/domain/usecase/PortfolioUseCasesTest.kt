@@ -1,10 +1,12 @@
 package com.example.catatrapi.domain.usecase
 
+import com.example.catatrapi.domain.model.AssetPriceSyncOutcome
 import com.example.catatrapi.domain.model.AssetType
 import com.example.catatrapi.domain.model.BuyAssetResult
 import com.example.catatrapi.domain.model.BuyInvestmentAssetRequest
 import com.example.catatrapi.domain.model.DomainException
 import com.example.catatrapi.domain.model.InvestmentLog
+import com.example.catatrapi.domain.model.MarketPriceSyncSummary
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.PriceSource
 import com.example.catatrapi.domain.model.SellAssetResult
@@ -87,6 +89,12 @@ class PortfolioUseCasesTest {
             throw UnsupportedOperationException("Not used in Sprint 5 test")
 
         override suspend fun sellAssetAtomically(request: SellInvestmentAssetRequest): SellAssetResult =
+            throw UnsupportedOperationException("Not used in Sprint 5 test")
+
+        override suspend fun syncMarketPrices(now: Long): MarketPriceSyncSummary =
+            MarketPriceSyncSummary(syncedAtMillis = now)
+
+        override suspend fun syncAssetMarketPrice(portfolioId: Long, now: Long): AssetPriceSyncOutcome =
             throw UnsupportedOperationException("Not used in Sprint 5 test")
 
         override fun observeInvestmentLogs(portfolioId: Long): Flow<List<InvestmentLog>> =

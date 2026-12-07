@@ -324,6 +324,7 @@ fun MainScaffold(
                     onOpenPortfolioAsset = { portfolioId ->
                         navController.navigate(PortfolioRoutes.detail(portfolioId))
                     },
+                    onSyncPortfolioMarketPrices = portfolioViewModel::syncMarketPrices,
                     onConsumePortfolioMessage = portfolioViewModel::consumeUserMessage,
                 )
             }
@@ -343,6 +344,7 @@ fun MainScaffold(
                     onBuy = detailViewModel::buyAsset,
                     onSell = detailViewModel::sellAsset,
                     onUpdateManualPrice = detailViewModel::updateManualPrice,
+                    onSyncMarketPrice = detailViewModel::syncMarketPrice,
                     onConsumeMessage = detailViewModel::consumeUserMessage,
                 )
             }

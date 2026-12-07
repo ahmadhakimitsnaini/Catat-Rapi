@@ -1,9 +1,11 @@
 package com.example.catatrapi.domain.repository
 
+import com.example.catatrapi.domain.model.AssetPriceSyncOutcome
 import com.example.catatrapi.domain.model.AssetType
 import com.example.catatrapi.domain.model.BuyAssetResult
 import com.example.catatrapi.domain.model.BuyInvestmentAssetRequest
 import com.example.catatrapi.domain.model.InvestmentLog
+import com.example.catatrapi.domain.model.MarketPriceSyncSummary
 import com.example.catatrapi.domain.model.Portfolio
 import com.example.catatrapi.domain.model.SellAssetResult
 import com.example.catatrapi.domain.model.SellInvestmentAssetRequest
@@ -42,6 +44,23 @@ interface PortfolioRepository {
      * IV-04: Menjual aset investasi beserta pencatatan Realized P/L secara atomik dalam satu transaksi Room.
      */
     suspend fun sellAssetAtomically(request: SellInvestmentAssetRequest): SellAssetResult
+
+    /**
+     * IV-07: Sinkronisasi harga pasar seluruh aset portofolio dari API ke Room (`last_price`,
+     * `last_price_at`, `price_source = PriceSource.API`). Kegagalan jaringan tidak menghapus
+     * atau menolkan harga terakhir di Room (Bagian 2.5 PRD).
+     */
+    suspend fun syncMarketPrices(
+        now: Long = System.currentTimeMillis(),
+    ): MarketPriceSyncSummary
+
+    /**
+     * IV-07: Sinkronisasi harga pasar satu aset portofolio tertentu dari API ke Room.
+     */
+    suspend fun syncAssetMarketPrice(
+        portfolioId: Long,
+        now: Long = System.currentTimeMillis(),
+    ): AssetPriceSyncOutcome
 
     fun observeInvestmentLogs(portfolioId: Long): Flow<List<InvestmentLog>>
     suspend fun getInvestmentLogs(portfolioId: Long): List<InvestmentLog>
