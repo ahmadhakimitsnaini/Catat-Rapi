@@ -1,81 +1,75 @@
 package com.example.catatrapi.ui.dashboard
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.GoalImpactWarning
-import com.example.catatrapi.domain.model.GoalStatus
 import com.example.catatrapi.domain.model.ImpactWarningReport
 import com.example.catatrapi.domain.model.SpendableBalance
 import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.TransactionType
+import com.example.catatrapi.ui.components.AlertBannerTone
+import com.example.catatrapi.ui.components.CatatRapiAlertBanner
+import com.example.catatrapi.ui.components.CatatRapiFilledButton
+import com.example.catatrapi.ui.components.CatatRapiProgressBar
+import com.example.catatrapi.ui.components.CatatRapiSectionHeading
+import com.example.catatrapi.ui.components.CatatRapiTopAppBar
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DateFormatterId
-import com.example.catatrapi.ui.goals.GoalStatusBadge
-import com.example.catatrapi.ui.goals.etaLabel
-import com.example.catatrapi.ui.theme.finance
+import com.example.catatrapi.ui.theme.catatColors
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.roundToInt
 
 /**
- * Sprint 4.3: Tab 1 Dashboard (MVP)
- * Menampilkan:
- * 1. Kartu Saldo (Total Saldo W vs Spendable Balance berdampingan)
- * 2. Banner Impact Warning (GS-04)
- * 3. Tombol Aksi Cepat (Auto-Sweep Surplus GS-05, Transfer FT-04)
- * 4. Ringkasan 3 Target Prioritas Teratas
- * 5. 5 Transaksi Terbaru
+ * Tab 1 Beranda sesuai Figma (3:34772) sekaligus mempertahankan fitur bisnis eksisting:
+ * 1. AppBar + Protection Strip
+ * 2. Kartu Kekayaan Bersih (#1C1C1F) dengan toggle privasi mata
+ * 3. Kartu Bebas Pakai (#B2F45B) berdampingan dengan Total Saldo
+ * 4. Quick Actions 3-kolom seragam (Auto-Sweep Surplus, Beli Aset, Transfer)
+ * 5. Target Terdekat + Lihat Semua
+ * 6. Banner Impact Warning (kondisional), Komposisi Kekayaan (Donut), & 5 Transaksi Terbaru
  */
 @Composable
 fun DashboardScreen(
@@ -83,24 +77,28 @@ fun DashboardScreen(
     snackbarHostState: SnackbarHostState,
     onOpenGoalDetail: (goalId: Long) -> Unit,
     onOpenGoalsTab: () -> Unit,
+    onOpenPortfolioTab: () -> Unit = {},
     onOpenCashflowTab: () -> Unit,
     onOpenAnalyticsTab: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onQuickTransferClick: () -> Unit,
     onEditTransactionClick: (Transaction) -> Unit,
     onExecuteAutoSweep: () -> Unit,
     onDismissImpactBanner: () -> Unit,
+    @Suppress("UNUSED_PARAMETER")
     onSaveFinancialSettings: (
         minimumBuffer: BigDecimal,
         sweepBufferOverride: BigDecimal?,
         dailyExpenseLimitOverride: BigDecimal?,
         biometricLockEnabled: Boolean,
         lockTimeoutSeconds: Long,
-    ) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     var showAutoSweepDialog by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var isBalanceHidden by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { msg ->
@@ -113,143 +111,137 @@ fun DashboardScreen(
         uiState.wallets.associate { it.id to it.name }
     }
 
-    if (uiState.isLoading) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator()
-        }
-        return
-    }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
     ) {
-        // Header + Tombol Pengaturan Buffer & Keamanan
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        CatatRapiTopAppBar(
+            title = "Beranda",
+            trailingIconRes = R.drawable.ic_lucide_settings,
+            trailingContentDescription = "Pengaturan",
+            onTrailingClick = onOpenSettings,
+            showProtectionStrip = true,
+        )
+
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
             ) {
-                Column {
-                    Text(
-                        text = "Beranda CatatRapi",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Ringkasan saldo bebas pakai & progres tujuan Anda",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { showSettingsSheet = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Pengaturan Buffer & Keamanan",
-                    )
-                }
-            }
-        }
-
-        // 1. Kartu Net Worth (DB-01: total kekayaan bersih, perubahan vs bulan lalu, peringatan harga tertunda)
-        item {
-            DashboardNetWorthCard(
-                summary = uiState.netWorthSummary,
-                onClick = onOpenAnalyticsTab,
-            )
-        }
-
-        // 2. Kartu Saldo: Total Saldo (W) vs Spendable Balance berdampingan (FT-03)
-        item {
-            DashboardBalanceCard(
-                spendableBalance = uiState.spendableBalance,
-                onAllocatedClick = onOpenGoalsTab,
-                onBufferClick = { showSettingsSheet = true },
-            )
-        }
-
-        // 2. Banner Impact Warning (GS-04)
-        if (uiState.impactWarningReport.hasWarnings && !uiState.isImpactBannerDismissed) {
-            item {
-                ImpactWarningBanner(
-                    report = uiState.impactWarningReport,
-                    onClickGoal = { goalId -> onOpenGoalDetail(goalId) },
-                    onDismiss = onDismissImpactBanner,
-                )
-            }
-        }
-
-        // 3. Tombol Aksi Cepat (Auto-Sweep & Transfer)
-        item {
-            QuickActionsSection(
-                autoSweepAmount = uiState.autoSweepPlan.totalAllocatedAmount,
-                canAutoSweep = uiState.autoSweepPlan.canExecute,
-                canTransfer = uiState.wallets.size >= 2,
-                onAutoSweepClick = { showAutoSweepDialog = true },
-                onTransferClick = onQuickTransferClick,
-            )
-        }
-
-        // 4. Ringkasan 3 Target Prioritas Teratas
-        item {
-            TopGoalsSection(
-                topGoals = uiState.topGoals,
-                totalActiveGoalCount = uiState.totalActiveGoalCount,
-                onOpenGoalDetail = onOpenGoalDetail,
-                onOpenGoalsTab = onOpenGoalsTab,
-            )
-        }
-
-        // 5. Grafik Donat Distribusi Aset (DB-02)
-        item {
-            AssetDistributionCard(
-                distribution = uiState.assetDistribution,
-                onOpenAnalytics = onOpenAnalyticsTab,
-            )
-        }
-
-        // 6. 5 Transaksi Terbaru
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Transaksi Terbaru",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(onClick = onOpenCashflowTab) {
-                    Text("Lihat Semua")
-                }
-            }
-        }
-
-        if (uiState.recentTransactions.isEmpty()) {
-            item {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Belum ada transaksi tercatat. Gunakan tombol '+ Transaksi' untuk mencatat pemasukan atau pengeluaran pertama Anda.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
+                CircularProgressIndicator(color = colors.lime)
             }
         } else {
-            items(uiState.recentTransactions, key = { it.id }) { tx ->
-                RecentTransactionCard(
-                    transaction = tx,
-                    walletName = walletNameById[tx.walletId] ?: "Dompet #${tx.walletId}",
-                    toWalletName = tx.toWalletId?.let { walletNameById[it] ?: "Dompet #$it" },
-                    onClick = { onEditTransactionClick(tx) },
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 600.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // 1. Kartu Kekayaan Bersih
+                    item {
+                        DashboardNetWorthCard(
+                            summary = uiState.netWorthSummary,
+                            isBalanceHidden = isBalanceHidden,
+                            onToggleBalanceHidden = { isBalanceHidden = !isBalanceHidden },
+                            onClick = onOpenAnalyticsTab,
+                        )
+                    }
+
+                    // 2. Kartu Bebas Pakai (#B2F45B)
+                    item {
+                        DashboardBalanceCard(
+                            spendableBalance = uiState.spendableBalance,
+                            isBalanceHidden = isBalanceHidden,
+                            onClick = onOpenGoalsTab,
+                        )
+                    }
+
+                    // Banner Impact Warning (GS-04) bila aktif
+                    if (uiState.impactWarningReport.hasWarnings && !uiState.isImpactBannerDismissed) {
+                        item {
+                            ImpactWarningBanner(
+                                report = uiState.impactWarningReport,
+                                onClickGoal = onOpenGoalDetail,
+                                onDismiss = onDismissImpactBanner,
+                            )
+                        }
+                    }
+
+                    // 3. Quick Actions 3-kolom seragam (Auto-Sweep Surplus, Beli Aset, Transfer)
+                    item {
+                        QuickActionsSection(
+                            canAutoSweep = uiState.autoSweepPlan.canExecute,
+                            canTransfer = uiState.wallets.size >= 2,
+                            onAutoSweepClick = { showAutoSweepDialog = true },
+                            onBuyAssetClick = onOpenPortfolioTab,
+                            onTransferClick = onQuickTransferClick,
+                        )
+                    }
+
+                    // 4. Target terdekat + Lihat semua
+                    item {
+                        TopGoalsSection(
+                            topGoals = uiState.topGoals,
+                            isBalanceHidden = isBalanceHidden,
+                            onOpenGoalDetail = onOpenGoalDetail,
+                            onOpenGoalsTab = onOpenGoalsTab,
+                        )
+                    }
+
+                    // 5. Komposisi Kekayaan (Donut Chart DB-02)
+                    item {
+                        AssetDistributionCard(
+                            distribution = uiState.assetDistribution,
+                            onOpenAnalytics = onOpenAnalyticsTab,
+                        )
+                    }
+
+                    // 6. Transaksi Terbaru
+                    item {
+                        CatatRapiSectionHeading(
+                            title = "Transaksi terbaru",
+                            actionLabel = "Lihat semua",
+                            onActionClick = onOpenCashflowTab,
+                        )
+                    }
+
+                    if (uiState.recentTransactions.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = colors.card,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Belum ada transaksi tercatat. Ketuk \"+ Transaksi\" untuk mencatat pemasukan atau pengeluaran pertamamu.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        items(uiState.recentTransactions, key = { it.id }) { tx ->
+                            RecentTransactionRow(
+                                transaction = tx,
+                                walletName = walletNameById[tx.walletId] ?: "Dompet #${tx.walletId}",
+                                toWalletName = tx.toWalletId?.let { walletNameById[it] ?: "Dompet #$it" },
+                                isBalanceHidden = isBalanceHidden,
+                                onClick = { onEditTransactionClick(tx) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -264,119 +256,104 @@ fun DashboardScreen(
             },
         )
     }
-
-    if (showSettingsSheet) {
-        FinancialSettingsSheet(
-            currentSettings = uiState.financialSettings,
-            onDismiss = { showSettingsSheet = false },
-            onSave = { minBuf, sweepBuf, dailyLimit, bioEnabled, timeoutSec ->
-                showSettingsSheet = false
-                onSaveFinancialSettings(minBuf, sweepBuf, dailyLimit, bioEnabled, timeoutSec)
-            },
-        )
-    }
 }
 
 @Composable
 private fun DashboardBalanceCard(
     spendableBalance: SpendableBalance,
-    onAllocatedClick: () -> Unit,
-    onBufferClick: () -> Unit,
+    isBalanceHidden: Boolean,
+    onClick: () -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+    val colors = MaterialTheme.catatColors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.lime,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Total Saldo Dompet (W)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    )
-                    Text(
-                        text = CurrencyFormatter.format(spendableBalance.totalWalletBalance),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onAllocatedClick() },
-                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.weight(1.35f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Spendable Balance",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        text = "Bebas pakai",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onAccent,
                     )
                     Text(
-                        text = CurrencyFormatter.format(spendableBalance.spendableAmount),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (spendableBalance.isOverAllocated) {
-                            MaterialTheme.colorScheme.error
+                        text = if (isBalanceHidden) {
+                            "Rp••••••"
                         } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            CurrencyFormatter.format(spendableBalance.spendableAmount)
                         },
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 23.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (spendableBalance.isOverAllocated) colors.errorOnAccent else colors.onAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Total Saldo",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onAccent,
+                    )
+                    Text(
+                        text = if (isBalanceHidden) {
+                            "Rp••••••"
+                        } else {
+                            CurrencyFormatter.format(spendableBalance.totalWalletBalance)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.onAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f),
+            Text(
+                text = if (isBalanceHidden) {
+                    "Dialokasikan ke target · tetap di dompet"
+                } else {
+                    "${CurrencyFormatter.format(spendableBalance.allocatedGoalsAmount)} dialokasikan · tetap di dompet"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Dialokasikan ke Target (G): ${CurrencyFormatter.format(spendableBalance.allocatedGoalsAmount)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                    modifier = Modifier.clickable { onAllocatedClick() },
-                )
-                Text(
-                    text = "Buffer (B_min): ${CurrencyFormatter.format(spendableBalance.minimumBuffer)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                    modifier = Modifier.clickable { onBufferClick() },
-                )
-            }
-
             if (spendableBalance.isOverAllocated) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(8.dp),
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.errorBg,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
                     Text(
                         text = "Alokasi melebihi saldo! Kurangi alokasi target atau tambah saldo dompet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.error,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -391,141 +368,107 @@ private fun ImpactWarningBanner(
     onDismiss: () -> Unit,
 ) {
     val primary: GoalImpactWarning = report.primaryWarning ?: return
-    val isHighPriority = report.hasHighPriorityWarning
-    val containerColor = if (isHighPriority) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val contentColor = if (isHighPriority) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    }
     val excessFormatted = CurrencyFormatter.format(
-        primary.excessAmount.setScale(0, RoundingMode.HALF_UP)
+        primary.excessAmount.setScale(0, RoundingMode.HALF_UP),
     )
+    val suffix = if (report.warnings.size > 1) " (+${report.warnings.size - 1} target lain)" else ""
+    val message = "Belanja hari ini $excessFormatted di atas rata-rata. Target ${primary.goalName} mundur ${primary.delayDays} hari$suffix."
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClickGoal(primary.goalId) },
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = if (isHighPriority) {
-                            "Impact Warning Prioritas Tinggi!"
-                        } else {
-                            "Impact Warning Pengeluaran Harian"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor,
-                    )
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Tutup peringatan",
-                        tint = contentColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            Text(
-                text = "Belanja hari ini $excessFormatted di atas rata-rata; target ${primary.goalName} mundur ${primary.delayDays} hari" +
-                        if (primary.droppedToDelayed) " (status jatuh ke Tertunda)." else ".",
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor,
-            )
-
-            if (report.warnings.size > 1) {
-                Text(
-                    text = "+${report.warnings.size - 1} target lainnya juga ikut mundur. Ketuk untuk melihat detail.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.85f),
-                )
-            }
-        }
-    }
+    CatatRapiAlertBanner(
+        message = message,
+        tone = if (report.hasHighPriorityWarning) AlertBannerTone.HIGH_PRIORITY else AlertBannerTone.WARNING,
+        onClick = { onClickGoal(primary.goalId) },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
 private fun QuickActionsSection(
-    autoSweepAmount: BigDecimal,
     canAutoSweep: Boolean,
     canTransfer: Boolean,
     onAutoSweepClick: () -> Unit,
+    onBuyAssetClick: () -> Unit,
     onTransferClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Aksi Cepat",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        QuickActionTile(
+            iconRes = R.drawable.ic_lucide_sparkles,
+            label = "Auto-Sweep\nSurplus",
+            enabled = canAutoSweep,
+            onClick = onAutoSweepClick,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FilledTonalButton(
-                onClick = onAutoSweepClick,
-                enabled = canAutoSweep,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (canAutoSweep) {
-                        "Auto-Sweep (${CurrencyFormatter.format(autoSweepAmount)})"
-                    } else {
-                        "Auto-Sweep Surplus"
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        QuickActionTile(
+            iconRes = R.drawable.ic_lucide_chart_column_increasing,
+            label = "Beli Aset",
+            enabled = true,
+            onClick = onBuyAssetClick,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+        QuickActionTile(
+            iconRes = R.drawable.ic_lucide_arrow_left_right,
+            label = "Transfer",
+            enabled = canTransfer,
+            onClick = onTransferClick,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+    }
+}
 
-            OutlinedButton(
-                onClick = onTransferClick,
-                enabled = canTransfer,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Transfer")
-            }
+@Composable
+private fun QuickActionTile(
+    @DrawableRes iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.catatColors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.card,
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.45f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = colors.text,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.text,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -533,99 +476,102 @@ private fun QuickActionsSection(
 @Composable
 private fun TopGoalsSection(
     topGoals: List<DashboardGoalSummary>,
-    totalActiveGoalCount: Int,
+    isBalanceHidden: Boolean,
     onOpenGoalDetail: (Long) -> Unit,
     onOpenGoalsTab: () -> Unit,
 ) {
-    val now = System.currentTimeMillis()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Target Prioritas Teratas ($totalActiveGoalCount)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            TextButton(onClick = onOpenGoalsTab) {
-                Text(if (topGoals.isEmpty()) "Buat Target" else "Kelola Target")
-            }
-        }
+    val colors = MaterialTheme.catatColors
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CatatRapiSectionHeading(
+            title = "Target terdekat",
+            actionLabel = "Lihat semua",
+            onActionClick = onOpenGoalsTab,
+        )
 
         if (topGoals.isEmpty()) {
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.card,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "Belum ada Target Tabungan aktif.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        text = "Target pertamamu dimulai di sini",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.text,
                     )
                     Text(
-                        text = "Tetapkan tujuan tabungan agar saldo Anda terlindungi dari belanja impulsif.",
+                        text = "Sisihkan sedikit demi sedikit untuk hal yang berarti agar saldo bebas pakai tetap aman.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.muted,
                     )
-                    Button(onClick = onOpenGoalsTab) {
-                        Text("Buat Target Pertama")
-                    }
+                    CatatRapiFilledButton(
+                        text = "Buat target",
+                        onClick = onOpenGoalsTab,
+                    )
                 }
             }
         } else {
-            topGoals.forEachIndexed { index, summary ->
-                OutlinedCard(
+            topGoals.forEach { summary ->
+                val pct = (summary.progress * 100f).roundToInt()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.card,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable { onOpenGoalDetail(summary.goal.id) },
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "#${index + 1} ${summary.goal.name}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                            Icon(
+                                painter = painterResource(id = iconForGoalName(summary.goal.name)),
+                                contentDescription = null,
+                                tint = colors.lime,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
                                 modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            GoalStatusBadge(status = summary.status)
-                        }
-
-                        LinearProgressIndicator(
-                            progress = { summary.progress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "${CurrencyFormatter.format(summary.savedAmount)} / ${CurrencyFormatter.format(summary.goal.targetAmount)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = if (summary.status == GoalStatus.ACHIEVED) {
-                                    "Tercapai"
-                                } else {
-                                    "ETA: ${etaLabel(summary.etaDays, now)}"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${summary.goal.name} · $pct%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (isBalanceHidden) {
+                                        "Rp•••••• dari Rp••••••"
+                                    } else {
+                                        "${CurrencyFormatter.format(summary.savedAmount)} dari ${CurrencyFormatter.format(summary.goal.targetAmount)}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lucide_chevron_right),
+                                contentDescription = "Lihat detail target",
+                                tint = colors.muted,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
+
+                        CatatRapiProgressBar(progress = summary.progress)
                     }
                 }
             }
@@ -634,87 +580,99 @@ private fun TopGoalsSection(
 }
 
 @Composable
-private fun RecentTransactionCard(
+private fun RecentTransactionRow(
     transaction: Transaction,
     walletName: String,
     toWalletName: String?,
+    isBalanceHidden: Boolean,
     onClick: () -> Unit,
 ) {
-    val financeColors = MaterialTheme.finance
-    val (icon, tint, amountPrefix) = when (transaction.type) {
-        TransactionType.INCOME -> Triple(Icons.AutoMirrored.Filled.TrendingUp, financeColors.income, "+")
-        TransactionType.EXPENSE -> Triple(Icons.AutoMirrored.Filled.TrendingDown, financeColors.expense, "-")
-        TransactionType.TRANSFER -> Triple(Icons.AutoMirrored.Filled.CompareArrows, MaterialTheme.colorScheme.primary, "")
-        TransactionType.INVESTMENT_BUY -> Triple(Icons.AutoMirrored.Filled.ShowChart, MaterialTheme.colorScheme.tertiary, "-")
-        TransactionType.INVESTMENT_SELL -> Triple(Icons.AutoMirrored.Filled.ShowChart, financeColors.income, "+")
+    val colors = MaterialTheme.catatColors
+    val (iconRes, amountColor, amountPrefix) = when (transaction.type) {
+        TransactionType.INCOME -> Triple(R.drawable.ic_lucide_arrow_up_down, colors.success, "+")
+        TransactionType.EXPENSE -> Triple(R.drawable.ic_lucide_utensils, colors.text, "−")
+        TransactionType.TRANSFER -> Triple(R.drawable.ic_lucide_arrow_left_right, colors.lavender, "")
+        TransactionType.INVESTMENT_BUY -> Triple(R.drawable.ic_lucide_chart_column_increasing, colors.text, "−")
+        TransactionType.INVESTMENT_SELL -> Triple(R.drawable.ic_lucide_chart_column_increasing, colors.success, "+")
     }
 
     val title = when (transaction.type) {
         TransactionType.TRANSFER -> "Transfer: $walletName → ${toWalletName ?: "-"}"
-        TransactionType.INVESTMENT_BUY -> "Beli Aset Investasi"
-        TransactionType.INVESTMENT_SELL -> "Jual Aset Investasi"
-        else -> transaction.category?.labelId ?: transaction.type.name
+        TransactionType.INVESTMENT_BUY -> "Beli aset investasi"
+        TransactionType.INVESTMENT_SELL -> "Jual aset investasi"
+        else -> transaction.note?.takeIf { it.isNotBlank() } ?: transaction.category?.labelId ?: "Transaksi"
     }
 
-    OutlinedCard(
+    val subtitle = buildString {
+        transaction.category?.labelId?.let {
+            append(it)
+            append(" · ")
+        }
+        append(walletName)
+        append(" · ")
+        append(DateFormatterId.short(transaction.occurredAt))
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.card,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = if (transaction.type == TransactionType.INCOME) colors.success else colors.muted,
+                modifier = Modifier.size(20.dp),
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = buildString {
-                    append(walletName)
-                    append(" • ")
-                    append(DateFormatterId.short(transaction.occurredAt))
-                    if (!transaction.note.isNullOrBlank()) {
-                        append(" • ")
-                        append(transaction.note)
-                    }
-                }
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
             Text(
-                text = "$amountPrefix${CurrencyFormatter.format(transaction.amount)}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = tint,
+                text = if (isBalanceHidden) {
+                    "Rp••••"
+                } else {
+                    "$amountPrefix${CurrencyFormatter.format(transaction.amount)}"
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = amountColor,
+                maxLines = 1,
             )
         }
+    }
+}
+
+@DrawableRes
+internal fun iconForGoalName(name: String): Int {
+    val lower = name.lowercase()
+    return when {
+        listOf("motor", "sepeda", "mobil", "kendaraan", "vespa").any { it in lower } ->
+            R.drawable.ic_lucide_bike
+        listOf("darurat", "kesehatan", "asuransi", "dana aman", "proteksi").any { it in lower } ->
+            R.drawable.ic_lucide_shield_plus
+        else -> R.drawable.ic_lucide_piggy_bank
     }
 }

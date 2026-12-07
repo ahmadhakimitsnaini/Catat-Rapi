@@ -1,7 +1,7 @@
 package com.example.catatrapi.ui.cashflow
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,35 +12,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,9 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -69,11 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.collectAsLazyPagingItems
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.BudgetAlertLevel
 import com.example.catatrapi.domain.model.CategoryBudgetEvaluation
 import com.example.catatrapi.domain.model.MonthlyCashflowSummary
@@ -85,19 +72,34 @@ import com.example.catatrapi.domain.model.TransactionFilter
 import com.example.catatrapi.domain.model.TransactionType
 import com.example.catatrapi.domain.model.Wallet
 import com.example.catatrapi.domain.model.WalletType
+import com.example.catatrapi.ui.components.AlertBannerTone
+import com.example.catatrapi.ui.components.CatatRapiAlertBanner
+import com.example.catatrapi.ui.components.CatatRapiMonthSelector
+import com.example.catatrapi.ui.components.CatatRapiSectionHeading
+import com.example.catatrapi.ui.components.CatatRapiTopAppBar
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DateFormatterId
 import com.example.catatrapi.ui.onboarding.toReadableLabel
-import com.example.catatrapi.ui.theme.finance
+import com.example.catatrapi.ui.theme.catatColors
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
+/**
+ * Tab 2 Arus Kas sesuai Figma (3:35614) dengan seluruh fitur eksisting tetap aktif:
+ * - Total Saldo + Carousel Dompet warna bergantian (#B2F45B, #B3A3FF, #1C1C1F) + CRUD Dompet
+ * - Kartu Month Selector + Pemasukan / Pengeluaran / Selisih + akses Anggaran & Transaksi Berulang
+ * - Amber Banner peringatan anggaran >= 80%
+ * - Section Riwayat dengan toggle Search & Filter + Paging 3 swipe-to-edit/delete
+ */
 @Composable
 fun CashflowScreen(
     uiState: CashflowUiState,
     pagedItems: LazyPagingItems<CashflowListItem>,
     snackbarHostState: SnackbarHostState,
+    onOpenSettings: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -127,12 +129,16 @@ fun CashflowScreen(
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     var showWalletDialog by remember { mutableStateOf(false) }
     var showBudgetSheet by remember { mutableStateOf(false) }
     var showRecurringSheet by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var archivingWallet by remember { mutableStateOf<Wallet?>(null) }
     var deletingTransaction by remember { mutableStateOf<Transaction?>(null) }
+
+    val hasActiveFilter = uiState.filter != TransactionFilter()
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { msg ->
@@ -145,104 +151,166 @@ fun CashflowScreen(
         uiState.wallets.associateBy { it.id }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val highlightedBudgetAlert = remember(uiState.categoryBudgets) {
+        uiState.categoryBudgets
+            .filter { it.alertLevel != BudgetAlertLevel.NORMAL }
+            .maxByOrNull { it.usagePercentage }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
     ) {
-        // 1. Kartu Total Saldo & Spendable Balance + Carousel Dompet (FT-01, FT-03)
-        item {
-            WalletCarouselHeader(
-                wallets = uiState.wallets,
-                spendableBalance = uiState.spendableBalance,
-                selectedWalletId = uiState.filter.walletId,
-                onSelectWallet = onSelectWalletFilter,
-                onAddWalletClick = {
-                    editingWallet = null
-                    showWalletDialog = true
-                },
-                onEditWalletClick = { wallet ->
-                    editingWallet = wallet
-                    showWalletDialog = true
-                },
-                onArchiveWalletClick = { wallet ->
-                    archivingWallet = wallet
-                },
-            )
-        }
+        CatatRapiTopAppBar(
+            title = "Arus kas",
+            trailingIconRes = R.drawable.ic_lucide_settings,
+            trailingContentDescription = "Pengaturan",
+            onTrailingClick = onOpenSettings,
+            showProtectionStrip = true,
+        )
 
-        // 2. Selektor Bulan & Ringkasan Periode Bulanan + Indikator Anggaran Kategori (FT-05) & Jadwal Berulang (FT-07)
-        item {
-            MonthlyCashflowSummarySection(
-                selectedMonth = uiState.selectedMonth,
-                summary = uiState.monthlySummary,
-                categoryBudgets = uiState.categoryBudgets,
-                activeRecurringCount = uiState.recurringTransactions.count { it.isActive },
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onManageBudgetsClick = { showBudgetSheet = true },
-                onManageRecurringClick = { showRecurringSheet = true },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-
-        // 3. Pencarian & Filter (Dompet, Tipe, Kategori)
-        item {
-            TransactionSearchAndFilterSection(
-                filter = uiState.filter,
-                onSearchQueryChange = onSearchQueryChange,
-                onSelectTypeFilter = onSelectTypeFilter,
-                onSelectCategoryFilter = onSelectCategoryFilter,
-                onClearFilters = onClearFilters,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-
-        // 4. Daftar Transaksi Paging 3 Dikelompokkan per Tanggal (FT-02, FT-06, NFR-P5)
-        if (pagedItems.itemCount == 0) {
-            item {
-                EmptyTransactionPlaceholder(
-                    hasActiveFilter = uiState.filter != TransactionFilter(),
-                    onClearFilters = onClearFilters,
-                )
-            }
-        } else {
-            items(
-                count = pagedItems.itemCount,
-                key = { index ->
-                    when (val item = pagedItems.peek(index)) {
-                        is CashflowListItem.DateHeader -> "header_${item.epochDay}"
-                        is CashflowListItem.TransactionRow -> "tx_${item.transaction.id}"
-                        null -> "placeholder_$index"
-                    }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 1. Total Saldo & Carousel Dompet
+                item {
+                    WalletCarouselSection(
+                        wallets = uiState.wallets,
+                        spendableBalance = uiState.spendableBalance,
+                        selectedWalletId = uiState.filter.walletId,
+                        onSelectWallet = onSelectWalletFilter,
+                        onAddWalletClick = {
+                            editingWallet = null
+                            showWalletDialog = true
+                        },
+                        onEditWalletClick = { wallet ->
+                            editingWallet = wallet
+                            showWalletDialog = true
+                        },
+                        onArchiveWalletClick = { wallet ->
+                            archivingWallet = wallet
+                        },
+                    )
                 }
-            ) { index ->
-                when (val item = pagedItems[index]) {
-                    is CashflowListItem.DateHeader -> {
-                        DateGroupHeader(
-                            dateText = item.formattedDate,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                    is CashflowListItem.TransactionRow -> {
-                        SwipeableTransactionItem(
-                            transaction = item.transaction,
-                            walletName = walletMap[item.transaction.walletId]?.name ?: "Dompet #${item.transaction.walletId}",
-                            toWalletName = item.transaction.toWalletId?.let { id ->
-                                walletMap[id]?.name ?: "Dompet #$id"
-                            },
-                            onEdit = { onEditTransactionRequest(item.transaction) },
-                            onDelete = {
-                                if (item.transaction.isInvestmentTransaction) {
-                                    onDeleteTransaction(item.transaction)
-                                } else {
-                                    deletingTransaction = item.transaction
-                                }
-                            },
+
+                // 2. Kartu Ringkasan Bulanan & Month Selector
+                item {
+                    MonthlyCashflowCard(
+                        selectedMonth = uiState.selectedMonth,
+                        summary = uiState.monthlySummary,
+                        categoryBudgetCount = uiState.categoryBudgets.size,
+                        activeRecurringCount = uiState.recurringTransactions.count { it.isActive },
+                        onPreviousMonth = onPreviousMonth,
+                        onNextMonth = onNextMonth,
+                        onManageBudgetsClick = { showBudgetSheet = true },
+                        onManageRecurringClick = { showRecurringSheet = true },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                // 3. Banner Amber Peringatan Anggaran >= 80% (Figma 3:35651)
+                if (highlightedBudgetAlert != null) {
+                    item {
+                        val isExceeded = highlightedBudgetAlert.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                        val msg = "${highlightedBudgetAlert.budget.category.labelId} sudah ${highlightedBudgetAlert.usagePercentage}% dari anggaran ${CurrencyFormatter.format(highlightedBudgetAlert.budget.limitAmount)}."
+                        CatatRapiAlertBanner(
+                            message = msg,
+                            tone = if (isExceeded) AlertBannerTone.HIGH_PRIORITY else AlertBannerTone.WARNING,
+                            onClick = { showBudgetSheet = true },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
-                    null -> Unit
+                }
+
+                // 4. Section Heading Riwayat & Toggle Filter
+                item {
+                    CatatRapiSectionHeading(
+                        title = "Riwayat transaksi",
+                        actionLabel = if (showFilters || hasActiveFilter) "Tutup filter" else "Filter",
+                        onActionClick = {
+                            if (showFilters && hasActiveFilter) {
+                                onClearFilters()
+                                showFilters = false
+                            } else {
+                                showFilters = !showFilters
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                if (showFilters || hasActiveFilter) {
+                    item {
+                        TransactionSearchAndFilterSection(
+                            filter = uiState.filter,
+                            onSearchQueryChange = onSearchQueryChange,
+                            onSelectTypeFilter = onSelectTypeFilter,
+                            onSelectCategoryFilter = onSelectCategoryFilter,
+                            onClearFilters = onClearFilters,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                // 5. Daftar Transaksi Paging 3
+                if (pagedItems.itemCount == 0) {
+                    item {
+                        EmptyTransactionPlaceholder(
+                            hasActiveFilter = hasActiveFilter,
+                            onClearFilters = onClearFilters,
+                        )
+                    }
+                } else {
+                    items(
+                        count = pagedItems.itemCount,
+                        key = { index ->
+                            when (val item = pagedItems.peek(index)) {
+                                is CashflowListItem.DateHeader -> "header_${item.epochDay}"
+                                is CashflowListItem.TransactionRow -> "tx_${item.transaction.id}"
+                                null -> "placeholder_$index"
+                            }
+                        },
+                    ) { index ->
+                        when (val item = pagedItems[index]) {
+                            is CashflowListItem.DateHeader -> {
+                                DateGroupHeader(
+                                    dateText = item.formattedDate,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                                )
+                            }
+                            is CashflowListItem.TransactionRow -> {
+                                SwipeableTransactionItem(
+                                    transaction = item.transaction,
+                                    walletName = walletMap[item.transaction.walletId]?.name
+                                        ?: "Dompet #${item.transaction.walletId}",
+                                    toWalletName = item.transaction.toWalletId?.let { id ->
+                                        walletMap[id]?.name ?: "Dompet #$id"
+                                    },
+                                    onEdit = { onEditTransactionRequest(item.transaction) },
+                                    onDelete = {
+                                        if (item.transaction.isInvestmentTransaction) {
+                                            onDeleteTransaction(item.transaction)
+                                        } else {
+                                            deletingTransaction = item.transaction
+                                        }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                            null -> Unit
+                        }
+                    }
                 }
             }
         }
@@ -266,10 +334,11 @@ fun CashflowScreen(
     archivingWallet?.let { wallet ->
         AlertDialog(
             onDismissRequest = { archivingWallet = null },
+            containerColor = colors.card,
             title = { Text("Arsipkan Dompet \"${wallet.name}\"?") },
             text = {
                 Text(
-                    "Dompet yang diarsipkan tidak akan dihitung ke dalam Total Saldo (W) dan jadwal transaksi berulang terkait akan dijeda, namun seluruh riwayat transaksinya tetap tersimpan."
+                    "Dompet yang diarsipkan tidak akan dihitung ke dalam Total Saldo (W) dan jadwal transaksi berulang terkait akan dijeda, namun seluruh riwayat transaksinya tetap tersimpan.",
                 )
             },
             confirmButton = {
@@ -278,14 +347,14 @@ fun CashflowScreen(
                         val targetId = wallet.id
                         archivingWallet = null
                         onArchiveWallet(targetId)
-                    }
+                    },
                 ) {
-                    Text("Arsipkan")
+                    Text("Arsipkan", color = colors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { archivingWallet = null }) {
-                    Text("Batal")
+                    Text("Batal", color = colors.muted)
                 }
             },
         )
@@ -294,10 +363,11 @@ fun CashflowScreen(
     deletingTransaction?.let { tx ->
         AlertDialog(
             onDismissRequest = { deletingTransaction = null },
+            containerColor = colors.card,
             title = { Text("Hapus Transaksi?") },
             text = {
                 Text(
-                    "Transaksi sebesar ${CurrencyFormatter.format(tx.amount)} akan dihapus dan saldo dompet terkait akan dihitung ulang secara atomik."
+                    "Transaksi sebesar ${CurrencyFormatter.format(tx.amount)} akan dihapus dan saldo dompet terkait akan dihitung ulang secara atomik.",
                 )
             },
             confirmButton = {
@@ -306,14 +376,14 @@ fun CashflowScreen(
                         val target = tx
                         deletingTransaction = null
                         onDeleteTransaction(target)
-                    }
+                    },
                 ) {
-                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                    Text("Hapus", color = colors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingTransaction = null }) {
-                    Text("Batal")
+                    Text("Batal", color = colors.muted)
                 }
             },
         )
@@ -347,7 +417,7 @@ fun CashflowScreen(
 }
 
 @Composable
-private fun WalletCarouselHeader(
+private fun WalletCarouselSection(
     wallets: List<Wallet>,
     spendableBalance: SpendableBalance,
     selectedWalletId: Long?,
@@ -356,202 +426,106 @@ private fun WalletCarouselHeader(
     onEditWalletClick: (Wallet) -> Unit,
     onArchiveWalletClick: (Wallet) -> Unit,
 ) {
+    val colors = MaterialTheme.catatColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Kartu Total Saldo & Spendable Balance berdampingan (FT-03)
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Total Saldo Aktif (W)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                        )
-                        Text(
-                            text = CurrencyFormatter.format(spendableBalance.totalWalletBalance),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.End,
-                    ) {
-                        Text(
-                            text = "Spendable (Bebas Pakai)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                        )
-                        Text(
-                            text = CurrencyFormatter.format(spendableBalance.spendableAmount),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (spendableBalance.isOverAllocated) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                        )
-                    }
-                }
-
-                if (spendableBalance.isOverAllocated) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.errorContainer)
-                            .padding(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Peringatan: Alokasi melebihi saldo bebas pakai!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Carousel Dompet
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "Dompet Aktif (${wallets.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = "Total Saldo · ${wallets.size} dompet aktif",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
             )
-            if (selectedWalletId != null) {
-                TextButton(onClick = { onSelectWallet(null) }) {
-                    Text("Tampilkan Semua Dompet")
-                }
-            }
+            Text(
+                text = CurrencyFormatter.format(spendableBalance.totalWalletBalance),
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (spendableBalance.isOverAllocated) {
+            CatatRapiAlertBanner(
+                message = "Alokasi target melebihi saldo dompet aktif.",
+                tone = AlertBannerTone.HIGH_PRIORITY,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(wallets, key = { it.id }) { wallet ->
+            itemsIndexed(wallets, key = { _, w -> w.id }) { index, wallet ->
                 val isSelected = selectedWalletId == wallet.id
                 var menuExpanded by remember { mutableStateOf(false) }
 
-                OutlinedCard(
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    ),
-                    colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        }
-                    ),
+                val (bgColor, fgColor, mutedColor) = when (index % 3) {
+                    0 -> Triple(colors.lime, colors.onAccent, colors.onAccent.copy(alpha = 0.78f))
+                    1 -> Triple(colors.lavender, colors.onAccent, colors.onAccent.copy(alpha = 0.78f))
+                    else -> Triple(colors.card, colors.text, colors.muted)
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = bgColor,
+                    border = if (isSelected) BorderStroke(2.dp, colors.text) else null,
                     modifier = Modifier
-                        .width(200.dp)
-                        .clickable { onSelectWallet(wallet.id) },
+                        .width(164.dp)
+                        .heightIn(min = 106.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            onSelectWallet(if (isSelected) null else wallet.id)
+                        },
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Text(
+                                text = "${wallet.name} · ${wallet.type.toReadableLabel()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = fgColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = when (wallet.type) {
-                                        WalletType.CASH -> Icons.Default.AccountBalanceWallet
-                                        WalletType.BANK -> Icons.Default.AccountBalance
-                                        WalletType.EWALLET -> Icons.Default.Smartphone
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = wallet.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
+                            )
                             Box {
-                                IconButton(
-                                    onClick = { menuExpanded = true },
-                                    modifier = Modifier.size(24.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Opsi Dompet",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_lucide_ellipsis_vertical),
+                                    contentDescription = "Opsi dompet",
+                                    tint = fgColor,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { menuExpanded = true },
+                                )
                                 DropdownMenu(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false },
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Edit Dompet") },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Edit, contentDescription = null)
-                                        },
+                                        text = { Text("Edit dompet") },
+                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                         onClick = {
                                             menuExpanded = false
                                             onEditWalletClick(wallet)
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Arsipkan Dompet") },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Archive, contentDescription = null)
-                                        },
+                                        text = { Text("Arsipkan dompet") },
+                                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
                                         onClick = {
                                             menuExpanded = false
                                             onArchiveWalletClick(wallet)
@@ -562,57 +536,100 @@ private fun WalletCarouselHeader(
                         }
 
                         Text(
-                            text = wallet.type.toReadableLabel(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
                             text = CurrencyFormatter.format(wallet.balance),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Text(
+                            text = if (isSelected) "Filter aktif" else "Saldo aktif",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = mutedColor,
                         )
                     }
                 }
             }
 
-            // Tombol Tambah Dompet di ujung Carousel
-            item {
-                OutlinedCard(
+            item(key = "add_wallet_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.outline),
                     modifier = Modifier
-                        .width(140.dp)
-                        .height(98.dp)
-                        .clickable { onAddWalletClick() },
+                        .width(124.dp)
+                        .height(106.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = onAddWalletClick),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Tambah Dompet",
-                            tint = MaterialTheme.colorScheme.primary,
+                            painter = painterResource(id = R.drawable.ic_lucide_plus),
+                            contentDescription = "Tambah dompet",
+                            tint = colors.lime,
+                            modifier = Modifier.size(22.dp),
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Tambah Dompet",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = "Tambah dompet",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.lime,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val hintText = when {
+                selectedWalletId != null -> "Menampilkan transaksi dompet terpilih"
+                wallets.size > 2 -> {
+                    val third = wallets[2]
+                    "${third.name} ${CurrencyFormatter.format(third.balance)} · geser untuk dompet lain"
+                }
+                else -> "Ketuk dompet untuk filter · geser untuk tambah dompet"
+            }
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectedWalletId != null) {
+                Text(
+                    text = "Semua",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.lime,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable { onSelectWallet(null) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MonthlyCashflowSummarySection(
+private fun MonthlyCashflowCard(
     selectedMonth: YearMonth,
     summary: MonthlyCashflowSummary,
-    categoryBudgets: List<CategoryBudgetEvaluation>,
+    categoryBudgetCount: Int,
     activeRecurringCount: Int,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -620,167 +637,124 @@ private fun MonthlyCashflowSummarySection(
     onManageRecurringClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     val monthEpochMillis = remember(selectedMonth) {
         selectedMonth.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
+    val savingsRateText = remember(summary) {
+        if (summary.totalIncome.signum() > 0) {
+            val pct = summary.netCashflow
+                .multiply(BigDecimal(100))
+                .divide(summary.totalIncome, 0, RoundingMode.HALF_UP)
+                .toInt()
+            " · tabungan $pct%"
+        } else {
+            ""
+        }
+    }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        ),
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onPreviousMonth) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Bulan Sebelumnya",
-                    )
-                }
-                Text(
-                    text = DateFormatterId.month(monthEpochMillis),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = onNextMonth) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Bulan Berikutnya",
-                    )
-                }
-            }
+            CatatRapiMonthSelector(
+                monthLabel = DateFormatterId.month(monthEpochMillis),
+                onPreviousMonth = onPreviousMonth,
+                onNextMonth = onNextMonth,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
                         text = "Pemasukan",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
                     )
                     Text(
                         text = CurrencyFormatter.format(summary.totalIncome),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.finance.income,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.success,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = "Pengeluaran",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
                     )
                     Text(
                         text = CurrencyFormatter.format(summary.totalExpense),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.finance.expense,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.End,
+            }
+
+            Text(
+                text = "Selisih ${CurrencyFormatter.format(summary.netCashflow)}$savingsRateText",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (summary.netCashflow >= BigDecimal.ZERO) colors.lime else colors.error,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            HorizontalDivider(color = colors.outline)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.elevated,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onManageBudgetsClick),
                 ) {
                     Text(
-                        text = "Selisih Bersih",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Anggaran ($categoryBudgetCount)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.elevated,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onManageRecurringClick),
+                ) {
                     Text(
-                        text = CurrencyFormatter.format(summary.netCashflow),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (summary.netCashflow >= BigDecimal.ZERO) {
-                            MaterialTheme.finance.income
-                        } else {
-                            MaterialTheme.finance.expense
-                        },
+                        text = "Berulang ($activeRecurringCount)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
-                }
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Anggaran Kategori (${categoryBudgets.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                TextButton(onClick = onManageBudgetsClick) {
-                    Text("Atur Anggaran")
-                }
-            }
-
-            if (categoryBudgets.isNotEmpty()) {
-                val financeColors = MaterialTheme.finance
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    categoryBudgets.forEach { eval ->
-                        val barColor = when (eval.alertLevel) {
-                            BudgetAlertLevel.EXCEEDED_100 -> financeColors.expense
-                            BudgetAlertLevel.WARNING_80 -> financeColors.warning
-                            BudgetAlertLevel.NORMAL -> financeColors.income
-                        }
-                        val progress = eval.usageRatio.toFloat().coerceIn(0f, 1f)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = eval.budget.category.labelId,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = "${CurrencyFormatter.format(eval.spentAmount)} / ${CurrencyFormatter.format(eval.budget.limitAmount)} (${eval.usagePercentage}%)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = barColor,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                color = barColor,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Transaksi Berulang ($activeRecurringCount aktif)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                TextButton(onClick = onManageRecurringClick) {
-                    Text("Kelola Jadwal")
                 }
             }
         }
@@ -796,6 +770,7 @@ private fun TransactionSearchAndFilterSection(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -803,9 +778,14 @@ private fun TransactionSearchAndFilterSection(
         OutlinedTextField(
             value = filter.searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Cari catatan atau kategori transaksi...") },
+            placeholder = { Text("Cari catatan atau kategori...") },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null)
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_lucide_search),
+                    contentDescription = null,
+                    tint = colors.muted,
+                    modifier = Modifier.size(18.dp),
+                )
             },
             trailingIcon = {
                 if (filter.searchQuery.isNotEmpty()) {
@@ -815,13 +795,11 @@ private fun TransactionSearchAndFilterSection(
                 }
             },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Filter Tipe & Kategori
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val filterableTypes = listOf(
                 TransactionType.EXPENSE to "Pengeluaran",
                 TransactionType.INCOME to "Pemasukan",
@@ -851,6 +829,12 @@ private fun TransactionSearchAndFilterSection(
                 )
             }
         }
+
+        if (filter != TransactionFilter()) {
+            TextButton(onClick = onClearFilters) {
+                Text("Reset filter", color = colors.lime)
+            }
+        }
     }
 }
 
@@ -861,9 +845,8 @@ private fun DateGroupHeader(
 ) {
     Text(
         text = dateText,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.catatColors.text,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -878,6 +861,7 @@ private fun SwipeableTransactionItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     val dismissState = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismissState.currentValue) {
         when (dismissState.currentValue) {
@@ -902,14 +886,14 @@ private fun SwipeableTransactionItem(
                 else -> Alignment.CenterEnd
             }
             val bgColor = when (dismissState.targetValue) {
-                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.secondaryContainer
-                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
+                SwipeToDismissBoxValue.StartToEnd -> colors.elevated
+                SwipeToDismissBoxValue.EndToStart -> colors.errorBg
                 SwipeToDismissBoxValue.Settled -> Color.Transparent
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(bgColor)
                     .padding(horizontal = 20.dp),
                 contentAlignment = alignment,
@@ -918,19 +902,19 @@ private fun SwipeableTransactionItem(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Edit Transaksi",
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = colors.lime,
                     )
                 } else if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Hapus Transaksi",
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = colors.error,
                     )
                 }
             }
         },
     ) {
-        TransactionRowCard(
+        TransactionInformationRow(
             transaction = transaction,
             walletName = walletName,
             toWalletName = toWalletName,
@@ -940,119 +924,93 @@ private fun SwipeableTransactionItem(
 }
 
 @Composable
-private fun TransactionRowCard(
+private fun TransactionInformationRow(
     transaction: Transaction,
     walletName: String,
     toWalletName: String?,
     onClick: () -> Unit,
 ) {
-    val (amountPrefix, amountColor) = when (transaction.type) {
-        TransactionType.INCOME, TransactionType.INVESTMENT_SELL -> "+" to MaterialTheme.finance.income
-        TransactionType.EXPENSE, TransactionType.INVESTMENT_BUY -> "-" to MaterialTheme.finance.expense
-        TransactionType.TRANSFER -> "" to MaterialTheme.colorScheme.onSurface
+    val colors = MaterialTheme.catatColors
+    val (amountPrefix, amountColor, iconRes) = when (transaction.type) {
+        TransactionType.INCOME -> Triple("+", colors.success, R.drawable.ic_lucide_arrow_up_down)
+        TransactionType.INVESTMENT_SELL -> Triple("+", colors.success, R.drawable.ic_lucide_chart_column_increasing)
+        TransactionType.EXPENSE -> Triple("−", colors.text, R.drawable.ic_lucide_utensils)
+        TransactionType.INVESTMENT_BUY -> Triple("−", colors.text, R.drawable.ic_lucide_chart_column_increasing)
+        TransactionType.TRANSFER -> Triple("", colors.lavender, R.drawable.ic_lucide_arrow_left_right)
     }
 
-    Card(
+    val title = when (transaction.type) {
+        TransactionType.TRANSFER -> "Transfer antar dompet"
+        TransactionType.INVESTMENT_BUY -> "Beli aset investasi"
+        TransactionType.INVESTMENT_SELL -> "Jual aset investasi"
+        else -> transaction.note?.takeIf { it.isNotBlank() } ?: transaction.category?.labelId ?: "Transaksi"
+    }
+
+    val walletDescription = if (transaction.type == TransactionType.TRANSFER && toWalletName != null) {
+        "$walletName → $toWalletName"
+    } else {
+        walletName
+    }
+
+    val subtitle = buildString {
+        transaction.category?.labelId?.let {
+            append(it)
+            append(" · ")
+        }
+        append(walletDescription)
+        if (transaction.isInvestmentTransaction) {
+            append(" · Konversi aset")
+        }
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.background)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = when (transaction.type) {
-                        TransactionType.INCOME -> Icons.AutoMirrored.Filled.TrendingUp
-                        TransactionType.EXPENSE -> Icons.AutoMirrored.Filled.TrendingDown
-                        TransactionType.TRANSFER -> Icons.AutoMirrored.Filled.CompareArrows
-                        TransactionType.INVESTMENT_BUY, TransactionType.INVESTMENT_SELL -> Icons.AutoMirrored.Filled.ShowChart
-                    },
-                    contentDescription = null,
-                    tint = amountColor,
-                )
-            }
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = if (transaction.type == TransactionType.INCOME) colors.success else colors.muted,
+            modifier = Modifier.size(22.dp),
+        )
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = when (transaction.type) {
-                            TransactionType.TRANSFER -> "Transfer Antar Dompet"
-                            TransactionType.INVESTMENT_BUY -> "Beli Aset Investasi"
-                            TransactionType.INVESTMENT_SELL -> "Jual Aset Investasi"
-                            else -> transaction.category?.labelId ?: "Transaksi"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
-                    if (transaction.isInvestmentTransaction) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(4.dp),
-                        ) {
-                            Text(
-                                text = "Konversi Aset",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-
-                val walletDescription = if (transaction.type == TransactionType.TRANSFER && toWalletName != null) {
-                    "$walletName → $toWalletName"
-                } else {
-                    walletName
-                }
-
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "$amountPrefix${CurrencyFormatter.format(transaction.amount)}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = amountColor,
+                maxLines = 1,
+            )
+            if (transaction.type == TransactionType.TRANSFER && transaction.fee > BigDecimal.ZERO) {
                 Text(
-                    text = buildString {
-                        append(walletDescription)
-                        transaction.note?.let {
-                            append(" • ")
-                            append(it)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "+ Admin ${CurrencyFormatter.format(transaction.fee)}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.error,
                 )
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "$amountPrefix${CurrencyFormatter.format(transaction.amount)}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = amountColor,
-                )
-                if (transaction.type == TransactionType.TRANSFER && transaction.fee > BigDecimal.ZERO) {
-                    Text(
-                        text = "+ Admin ${CurrencyFormatter.format(transaction.fee)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.finance.expense,
-                    )
-                }
             }
         }
     }
@@ -1063,25 +1021,34 @@ private fun EmptyTransactionPlaceholder(
     hasActiveFilter: Boolean,
     onClearFilters: () -> Unit,
 ) {
-    Column(
+    val colors = MaterialTheme.catatColors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp),
     ) {
-        Text(
-            text = if (hasActiveFilter) {
-                "Tidak ada transaksi yang cocok dengan filter."
-            } else {
-                "Belum ada transaksi pada bulan ini."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (hasActiveFilter) {
-            TextButton(onClick = onClearFilters) {
-                Text("Reset Filter")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = if (hasActiveFilter) {
+                    "Tidak ada transaksi yang cocok dengan filter."
+                } else {
+                    "Belum ada transaksi pada bulan ini."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+            )
+            if (hasActiveFilter) {
+                TextButton(onClick = onClearFilters) {
+                    Text("Reset Filter", color = colors.lime)
+                }
             }
         }
     }
