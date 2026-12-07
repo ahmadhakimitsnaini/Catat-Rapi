@@ -41,4 +41,9 @@ interface SavingGoalRepository {
         contributionIds: List<Long>,
         now: Long = System.currentTimeMillis(),
     )
+
+    /** GS-03 (Sprint 9). Evaluasi ulang status seluruh target aktif saat pergantian hari di latar belakang. */
+    suspend fun recalculateAllActiveGoalStatuses(
+        now: Long = System.currentTimeMillis(),
+    ): Int = 0
 }

@@ -27,6 +27,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Nonaktifkan inisialisasi default WorkManager agar HiltWorkerFactory di CatatRapiApp dipakai -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
     </application>
 
 </manifest>

@@ -237,4 +237,60 @@ class CatatRapiMigrationTest {
             DatabaseProvider.MIGRATION_4_5,
         ).close()
     }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrate5To6_preservesExistingData_andCreatesRecurringTransactionsTable() {
+        helper.createDatabase(testDbName, 5).apply {
+            execSQL(
+                "INSERT INTO `wallets` (`id`, `name`, `type`, `balance`, `is_archived`, `created_at`) " +
+                        "VALUES (1, 'BCA', 'BANK', '10000000', 0, 1700000000000)"
+            )
+            execSQL(
+                "INSERT INTO `net_worth_snapshots` (`date`, `cash`, `investment`, `net_worth`) " +
+                        "VALUES (20400, '10000000', '5000000', '15000000')"
+            )
+            close()
+        }
+
+        val dbV6 = helper.runMigrationsAndValidate(
+            testDbName,
+            6,
+            true,
+            DatabaseProvider.MIGRATION_5_6,
+        )
+
+        dbV6.query("SELECT `net_worth` FROM `net_worth_snapshots` WHERE `date` = 20400").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("15000000", cursor.getString(0))
+        }
+
+        dbV6.execSQL(
+            "INSERT INTO `recurring_transactions` (`wallet_id`, `type`, `amount`, `category`, `note`, `frequency`, `next_run_at`, `last_run_at`, `is_active`, `created_at`) " +
+                    "VALUES (1, 'INCOME', '8000000', 'SALARY', 'Gaji Bulanan', 'MONTHLY', 1765000000000, NULL, 1, 1760000000000)"
+        )
+        dbV6.query("SELECT `frequency`, `amount`, `is_active` FROM `recurring_transactions` WHERE `wallet_id` = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("MONTHLY", cursor.getString(0))
+            assertEquals("8000000", cursor.getString(1))
+            assertEquals(1, cursor.getInt(2))
+        }
+        dbV6.close()
+    }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrateAll_1To6_succeedsEndToEnd() {
+        helper.createDatabase(testDbName, 1).close()
+        helper.runMigrationsAndValidate(
+            testDbName,
+            6,
+            true,
+            DatabaseProvider.MIGRATION_1_2,
+            DatabaseProvider.MIGRATION_2_3,
+            DatabaseProvider.MIGRATION_3_4,
+            DatabaseProvider.MIGRATION_4_5,
+            DatabaseProvider.MIGRATION_5_6,
+        ).close()
+    }
 }

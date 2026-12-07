@@ -126,6 +126,35 @@ object DatabaseProvider {
         }
     }
 
+    /** Sprint 9 (FT-07): Menambah tabel recurring_transactions dengan FK RESTRICT ke wallets dan indeks next_run_at. */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `recurring_transactions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`wallet_id` INTEGER NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`amount` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`note` TEXT, " +
+                        "`frequency` TEXT NOT NULL, " +
+                        "`next_run_at` INTEGER NOT NULL, " +
+                        "`last_run_at` INTEGER, " +
+                        "`is_active` INTEGER NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`wallet_id`) REFERENCES `wallets`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_recurring_transactions_wallet_id` " +
+                        "ON `recurring_transactions` (`wallet_id`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_recurring_transactions_next_run_at` " +
+                        "ON `recurring_transactions` (`next_run_at`)"
+            )
+        }
+    }
+
     fun getDatabase(
         context: Context,
         passphraseManager: DatabasePassphraseManager = DatabasePassphraseManager(KeystoreCryptoManager()),
@@ -157,7 +186,7 @@ object DatabaseProvider {
             CatatRapiDatabase.NAME,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 }

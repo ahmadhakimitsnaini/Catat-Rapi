@@ -8,6 +8,8 @@ import androidx.paging.insertSeparators
 import androidx.paging.map
 import com.example.catatrapi.domain.model.CategoryBudgetEvaluation
 import com.example.catatrapi.domain.model.MonthlyCashflowSummary
+import com.example.catatrapi.domain.model.RecurringFrequency
+import com.example.catatrapi.domain.model.RecurringTransaction
 import com.example.catatrapi.domain.model.SpendableBalance
 import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.TransactionCategory
@@ -26,7 +28,9 @@ import com.example.catatrapi.domain.usecase.DeleteTransactionUseCase
 import com.example.catatrapi.domain.usecase.EditTransactionUseCase
 import com.example.catatrapi.domain.usecase.EvaluateCategoryBudgetUseCase
 import com.example.catatrapi.domain.usecase.EvaluatePostTransactionAlertsUseCase
+import com.example.catatrapi.domain.usecase.ExecuteDueRecurringTransactionsUseCase
 import com.example.catatrapi.domain.usecase.GetActiveWalletsUseCase
+import com.example.catatrapi.domain.usecase.ManageRecurringTransactionUseCase
 import com.example.catatrapi.domain.usecase.PostTransactionAlertSummary
 import com.example.catatrapi.domain.usecase.RecordTransactionUseCase
 import com.example.catatrapi.domain.usecase.TransferBetweenWalletsUseCase
@@ -66,6 +70,7 @@ data class CashflowUiState(
     val selectedMonth: YearMonth = YearMonth.now(),
     val monthlySummary: MonthlyCashflowSummary = MonthlyCashflowSummary(),
     val categoryBudgets: List<CategoryBudgetEvaluation> = emptyList(),
+    val recurringTransactions: List<RecurringTransaction> = emptyList(),
     val filter: TransactionFilter = TransactionFilter(),
     val userMessage: String? = null,
 )
@@ -88,6 +93,8 @@ class CashflowViewModel @Inject constructor(
     private val transferBetweenWalletsUseCase: TransferBetweenWalletsUseCase,
     private val editTransactionUseCase: EditTransactionUseCase,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
+    private val manageRecurringTransactionUseCase: ManageRecurringTransactionUseCase,
+    private val executeDueRecurringTransactionsUseCase: ExecuteDueRecurringTransactionsUseCase,
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.now())
@@ -108,12 +115,20 @@ class CashflowViewModel @Inject constructor(
             evaluateCategoryBudgetUseCase.observeForMonth(ym)
         }
 
-    private val filterAndMessageAndBudgetsFlow = combine(
+    private data class CashflowAuxState(
+        val filter: TransactionFilter,
+        val message: String?,
+        val budgets: List<CategoryBudgetEvaluation>,
+        val recurring: List<RecurringTransaction>,
+    )
+
+    private val auxStateFlow = combine(
         filterFlow,
         userMessageFlow,
         categoryBudgetsFlow,
-    ) { filter, msg, budgets ->
-        Triple(filter, msg, budgets)
+        manageRecurringTransactionUseCase.observeAll(),
+    ) { filter, msg, budgets, recurring ->
+        CashflowAuxState(filter, msg, budgets, recurring)
     }
 
     val uiState: StateFlow<CashflowUiState> = combine(
@@ -121,16 +136,17 @@ class CashflowViewModel @Inject constructor(
         calculateSpendableBalanceUseCase(),
         selectedMonthFlow,
         monthlySummaryFlow,
-        filterAndMessageAndBudgetsFlow,
-    ) { wallets, spendable, month, summary, (filter, message, budgets) ->
+        auxStateFlow,
+    ) { wallets, spendable, month, summary, aux ->
         CashflowUiState(
             wallets = wallets,
             spendableBalance = spendable,
             selectedMonth = month,
             monthlySummary = summary,
-            categoryBudgets = budgets,
-            filter = filter,
-            userMessage = message,
+            categoryBudgets = aux.budgets,
+            recurringTransactions = aux.recurring,
+            filter = aux.filter,
+            userMessage = aux.message,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -395,6 +411,85 @@ class CashflowViewModel @Inject constructor(
                 userMessageFlow.value = "Transaksi berhasil dihapus dan saldo dompet telah disesuaikan."
             }.onFailure { err ->
                 userMessageFlow.value = err.message ?: "Transaksi tidak dapat dihapus."
+            }
+        }
+    }
+
+    fun createRecurringTransaction(
+        walletId: Long,
+        type: TransactionType,
+        amount: BigDecimal,
+        category: TransactionCategory,
+        note: String?,
+        frequency: RecurringFrequency,
+        nextRunAt: Long,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                manageRecurringTransactionUseCase.create(
+                    walletId = walletId,
+                    type = type,
+                    amount = amount,
+                    category = category,
+                    note = note,
+                    frequency = frequency,
+                    nextRunAt = nextRunAt,
+                )
+            }.onSuccess {
+                userMessageFlow.value = "Jadwal transaksi berulang (${frequency.labelId}) berhasil ditambahkan."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal menambahkan jadwal transaksi berulang."
+            }
+        }
+    }
+
+    fun toggleRecurringTransaction(id: Long, active: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                manageRecurringTransactionUseCase.setActive(id, active)
+            }.onSuccess {
+                userMessageFlow.value = if (active) {
+                    "Jadwal transaksi berulang diaktifkan kembali."
+                } else {
+                    "Jadwal transaksi berulang dijeda."
+                }
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal mengubah status jadwal transaksi berulang."
+            }
+        }
+    }
+
+    fun deleteRecurringTransaction(id: Long) {
+        viewModelScope.launch {
+            runCatching {
+                manageRecurringTransactionUseCase.delete(id)
+            }.onSuccess {
+                userMessageFlow.value = "Jadwal transaksi berulang dihapus."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal menghapus jadwal transaksi berulang."
+            }
+        }
+    }
+
+    fun runDueRecurringTransactionsNow() {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            runCatching {
+                executeDueRecurringTransactionsUseCase(now = now)
+            }.onSuccess { summary ->
+                if (summary.hasExecutedExpense) {
+                    runCatching { evaluatePostTransactionAlertsUseCase(occurredAtMillis = now, nowMillis = now) }
+                }
+                userMessageFlow.value = when {
+                    summary.totalProcessed == 0 ->
+                        "Tidak ada jadwal transaksi berulang yang jatuh tempo saat ini."
+                    summary.skippedItems.isEmpty() ->
+                        "${summary.executedItems.size} transaksi berulang berhasil dicatat otomatis."
+                    else ->
+                        "${summary.executedItems.size} tercatat, ${summary.skippedItems.size} dilewati (periksa saldo/status dompet)."
+                }
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal menjalankan transaksi berulang."
             }
         }
     }

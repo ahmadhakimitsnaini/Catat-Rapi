@@ -1,5 +1,6 @@
 package com.example.catatrapi.data.repository
 
+import com.example.catatrapi.data.local.dao.RecurringTransactionDao
 import com.example.catatrapi.data.local.dao.SavingGoalDao
 import com.example.catatrapi.data.local.entity.GoalContributionEntity
 import com.example.catatrapi.domain.repository.FinancialAllocationProvider
@@ -17,6 +18,7 @@ import javax.inject.Singleton
 @Singleton
 class DefaultFinancialAllocationProvider @Inject constructor(
     private val savingGoalDao: SavingGoalDao,
+    private val recurringTransactionDao: RecurringTransactionDao,
     private val financialPreferencesRepository: FinancialPreferencesRepository,
 ) : FinancialAllocationProvider {
 
@@ -36,7 +38,7 @@ class DefaultFinancialAllocationProvider @Inject constructor(
             .distinctUntilChanged()
 
     override suspend fun pauseRecurringTransactionsForWallet(walletId: Long) {
-        // Akan dihubungkan ke RecurringTransactionDao pada Sprint 9 (FT-07)
+        recurringTransactionDao.pauseByWalletId(walletId)
     }
 
     private fun List<GoalContributionEntity>.totalAmount(): BigDecimal =

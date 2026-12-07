@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.catatrapi.data.local.dao.CategoryBudgetDao
 import com.example.catatrapi.data.local.dao.NetWorthSnapshotDao
 import com.example.catatrapi.data.local.dao.PortfolioDao
+import com.example.catatrapi.data.local.dao.RecurringTransactionDao
 import com.example.catatrapi.data.local.dao.SavingGoalDao
 import com.example.catatrapi.data.local.dao.TransactionDao
 import com.example.catatrapi.data.local.dao.WalletDao
@@ -32,4 +33,5 @@ object DatabaseModule {
     @Provides fun provideCategoryBudgetDao(db: CatatRapiDatabase): CategoryBudgetDao = db.categoryBudgetDao()
     @Provides fun providePortfolioDao(db: CatatRapiDatabase): PortfolioDao = db.portfolioDao()
     @Provides fun provideNetWorthSnapshotDao(db: CatatRapiDatabase): NetWorthSnapshotDao = db.netWorthSnapshotDao()
+    @Provides fun provideRecurringTransactionDao(db: CatatRapiDatabase): RecurringTransactionDao = db.recurringTransactionDao()
 }
