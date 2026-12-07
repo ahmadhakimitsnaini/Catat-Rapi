@@ -77,6 +77,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.catatrapi.domain.model.BudgetAlertLevel
 import com.example.catatrapi.domain.model.CategoryBudgetEvaluation
 import com.example.catatrapi.domain.model.MonthlyCashflowSummary
+import com.example.catatrapi.domain.model.RecurringFrequency
 import com.example.catatrapi.domain.model.SpendableBalance
 import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.TransactionCategory
@@ -111,11 +112,24 @@ fun CashflowScreen(
     onDeleteTransaction: (Transaction) -> Unit,
     onUpsertCategoryBudget: (TransactionCategory, BigDecimal) -> Unit = { _, _ -> },
     onDeleteCategoryBudget: (Long) -> Unit = {},
+    onCreateRecurringTransaction: (
+        walletId: Long,
+        type: TransactionType,
+        amount: BigDecimal,
+        category: TransactionCategory,
+        note: String?,
+        frequency: RecurringFrequency,
+        nextRunAt: Long,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onToggleRecurringTransaction: (Long, Boolean) -> Unit = { _, _ -> },
+    onDeleteRecurringTransaction: (Long) -> Unit = {},
+    onRunDueRecurringNow: () -> Unit = {},
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showWalletDialog by remember { mutableStateOf(false) }
     var showBudgetSheet by remember { mutableStateOf(false) }
+    var showRecurringSheet by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var archivingWallet by remember { mutableStateOf<Wallet?>(null) }
     var deletingTransaction by remember { mutableStateOf<Transaction?>(null) }
@@ -157,15 +171,17 @@ fun CashflowScreen(
             )
         }
 
-        // 2. Selektor Bulan & Ringkasan Periode Bulanan + Indikator Anggaran Kategori (FT-05)
+        // 2. Selektor Bulan & Ringkasan Periode Bulanan + Indikator Anggaran Kategori (FT-05) & Jadwal Berulang (FT-07)
         item {
             MonthlyCashflowSummarySection(
                 selectedMonth = uiState.selectedMonth,
                 summary = uiState.monthlySummary,
                 categoryBudgets = uiState.categoryBudgets,
+                activeRecurringCount = uiState.recurringTransactions.count { it.isActive },
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
                 onManageBudgetsClick = { showBudgetSheet = true },
+                onManageRecurringClick = { showRecurringSheet = true },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -314,6 +330,18 @@ fun CashflowScreen(
             onDeleteBudget = { budgetId ->
                 onDeleteCategoryBudget(budgetId)
             },
+        )
+    }
+
+    if (showRecurringSheet) {
+        RecurringTransactionSheet(
+            wallets = uiState.wallets,
+            schedules = uiState.recurringTransactions,
+            onDismiss = { showRecurringSheet = false },
+            onCreateSchedule = onCreateRecurringTransaction,
+            onToggleScheduleActive = onToggleRecurringTransaction,
+            onDeleteSchedule = onDeleteRecurringTransaction,
+            onRunDueNow = onRunDueRecurringNow,
         )
     }
 }
@@ -585,9 +613,11 @@ private fun MonthlyCashflowSummarySection(
     selectedMonth: YearMonth,
     summary: MonthlyCashflowSummary,
     categoryBudgets: List<CategoryBudgetEvaluation>,
+    activeRecurringCount: Int,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onManageBudgetsClick: () -> Unit,
+    onManageRecurringClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val monthEpochMillis = remember(selectedMonth) {
@@ -734,6 +764,23 @@ private fun MonthlyCashflowSummarySection(
                             )
                         }
                     }
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Transaksi Berulang ($activeRecurringCount aktif)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = onManageRecurringClick) {
+                    Text("Kelola Jadwal")
                 }
             }
         }

@@ -300,6 +300,10 @@ fun MainScaffold(
                     onDeleteTransaction = cashflowViewModel::deleteTransaction,
                     onUpsertCategoryBudget = cashflowViewModel::upsertCategoryBudget,
                     onDeleteCategoryBudget = cashflowViewModel::deleteCategoryBudget,
+                    onCreateRecurringTransaction = cashflowViewModel::createRecurringTransaction,
+                    onToggleRecurringTransaction = cashflowViewModel::toggleRecurringTransaction,
+                    onDeleteRecurringTransaction = cashflowViewModel::deleteRecurringTransaction,
+                    onRunDueRecurringNow = cashflowViewModel::runDueRecurringTransactionsNow,
                     onConsumeMessage = cashflowViewModel::consumeUserMessage,
                 )
             }

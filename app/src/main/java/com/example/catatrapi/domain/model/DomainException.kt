@@ -27,4 +27,8 @@ sealed class DomainException(override val message: String) : IllegalArgumentExce
     class InvalidInvestmentTransactionException(message: String) : DomainException(message)
     class InvestmentExceedsSpendableException(message: String = "Total biaya pembelian melebihi Saldo Spendable yang tersedia.") : DomainException(message)
     class InsufficientPortfolioQuantityException(message: String = "Kuantitas penjualan melebihi jumlah aset yang dimiliki.") : DomainException(message)
+
+    // Sprint 9: Recurring Transactions (FT-07)
+    class InvalidRecurringTransactionException(message: String) : DomainException(message)
+    class RecurringTransactionNotFoundException(message: String = "Jadwal transaksi berulang tidak ditemukan.") : DomainException(message)
 }

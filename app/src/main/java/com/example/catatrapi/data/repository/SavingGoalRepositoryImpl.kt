@@ -265,6 +265,16 @@ class SavingGoalRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun recalculateAllActiveGoalStatuses(now: Long): Int {
+        return database.withTransaction {
+            val activeGoals = savingGoalDao.getActiveGoals()
+            for (goal in activeGoals) {
+                refreshGoalStatus(goal, now)
+            }
+            activeGoals.size
+        }
+    }
+
     private suspend fun computeCurrentSpendableInTransaction(): BigDecimal {
         val totalWalletBalance = walletDao.getActiveWallets()
             .fold(BigDecimal.ZERO) { acc, w -> acc + w.balance }

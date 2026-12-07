@@ -187,14 +187,14 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 ---
 
 ### Sprint 9: WorkManager Automation, Recurring Transactions & Notifications
-- [ ] `[P2]` **FT-07:** Buat entitas `RecurringTransactionEntity` (`RecurringTransactions` dengan indeks pada `next_run_at`), `RecurringTransactionDao`, serta UI pengelolaan jadwal transaksi berulang (`DAILY`, `WEEKLY`, `MONTHLY`, jeda/aktifkan).
-- [ ] `[P1]` Buat `MarketPriceSyncWorker` (`CoroutineWorker`): sinkronisasi harga pasar periodik dengan constraint `NetworkType.CONNECTED` dan *exponential backoff* (**IV-07**).
-- [ ] `[P1]` Buat `DailyFinancialEvaluationWorker` (`CoroutineWorker`) untuk menjalankan tugas harian di latar belakang:
+- [x] `[P2]` **FT-07:** Buat entitas `RecurringTransactionEntity` (`RecurringTransactions` dengan indeks pada `next_run_at`), `RecurringTransactionDao`, serta UI pengelolaan jadwal transaksi berulang (`DAILY`, `WEEKLY`, `MONTHLY`, jeda/aktifkan).
+- [x] `[P1]` Buat `MarketPriceSyncWorker` (`CoroutineWorker`): sinkronisasi harga pasar periodik dengan constraint `NetworkType.CONNECTED` dan *exponential backoff* (**IV-07**).
+- [x] `[P1]` Buat `DailyFinancialEvaluationWorker` (`CoroutineWorker`) untuk menjalankan tugas harian di latar belakang:
   - Evaluasi batas anggaran kategori ($80\%$ dan $100\%$) dan kirim notifikasi lokal (**FT-05**).
   - Eksekusi jadwal `RecurringTransactions` yang sudah jatuh tempo (`next_run_at <= now`) dalam `@Transaction` (**FT-07**).
   - Rekam *snapshot* harian ke tabel `NetWorthSnapshots` (**DB-04**).
   - Evaluasi ulang status seluruh `SavingGoals` (`ON_TRACK` / `DELAYED`) saat pergantian hari (**GS-03**).
-- [ ] `[P1]` Buat `NotificationHelper` dengan saluran notifikasi (*Notification Channels*) terpisah untuk Peringatan Anggaran, *Impact Warning* Target, dan Transaksi Berulang.
+- [x] `[P1]` Buat `NotificationHelper` dengan saluran notifikasi (*Notification Channels*) terpisah untuk Peringatan Anggaran, *Impact Warning* Target, dan Transaksi Berulang.
 
 ---
 
