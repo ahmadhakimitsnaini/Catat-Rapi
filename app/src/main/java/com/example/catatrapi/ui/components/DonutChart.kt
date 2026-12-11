@@ -145,10 +145,10 @@ fun DonutChartWithLegend(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (isSelected) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                MaterialTheme.colorScheme.surfaceVariant
                             } else {
                                 Color.Transparent
-                            }
+                            },
                         )
                         .clickable {
                             onSliceSelect(if (isSelected) null else slice.id)

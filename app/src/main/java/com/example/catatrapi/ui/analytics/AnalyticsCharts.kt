@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.example.catatrapi.domain.model.CashflowBarBucket
 import com.example.catatrapi.domain.model.MonthlySavingsRatePoint
 import com.example.catatrapi.domain.model.NetWorthSnapshot
-import com.example.catatrapi.ui.theme.finance
+import com.example.catatrapi.ui.theme.catatColors
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberBottom
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberStart
@@ -34,6 +34,7 @@ import com.patrykandpatrick.vico.core.cartesian.data.columnSeries
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
 import com.patrykandpatrick.vico.core.cartesian.layer.ColumnCartesianLayer
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
+import com.patrykandpatrick.vico.core.common.shape.CorneredShape
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -46,7 +47,7 @@ private val SHORT_DAY_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern
 private val SHORT_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM", ID_LOCALE)
 
 /**
- * DB-03: Grafik batang Pemasukan vs Pengeluaran (mingguan/harian) menggunakan Vico Chart.
+ * DB-03: Grafik batang Pemasukan (#B2F45B) vs Pengeluaran (#B3A3FF) sesuai Figma (3:38638 & 3:34453).
  */
 @Composable
 fun CashflowVicoBarChart(
@@ -54,8 +55,9 @@ fun CashflowVicoBarChart(
     modifier: Modifier = Modifier,
 ) {
     val modelProducer = remember { CartesianChartModelProducer() }
-    val incomeColor = MaterialTheme.finance.income
-    val expenseColor = MaterialTheme.finance.expense
+    val colors = MaterialTheme.catatColors
+    val incomeColor = colors.lime
+    val expenseColor = colors.lavender
 
     LaunchedEffect(buckets) {
         if (buckets.isNotEmpty()) {
@@ -95,8 +97,16 @@ fun CashflowVicoBarChart(
             chart = rememberCartesianChart(
                 rememberColumnCartesianLayer(
                     columnProvider = ColumnCartesianLayer.ColumnProvider.series(
-                        rememberLineComponent(fill = fill(incomeColor), thickness = 10.dp),
-                        rememberLineComponent(fill = fill(expenseColor), thickness = 10.dp),
+                        rememberLineComponent(
+                            fill = fill(incomeColor),
+                            thickness = 14.dp,
+                            shape = CorneredShape.rounded(allPercent = 25),
+                        ),
+                        rememberLineComponent(
+                            fill = fill(expenseColor),
+                            thickness = 14.dp,
+                            shape = CorneredShape.rounded(allPercent = 25),
+                        ),
                     ),
                 ),
                 startAxis = VerticalAxis.rememberStart(valueFormatter = yFormatter),
@@ -105,13 +115,13 @@ fun CashflowVicoBarChart(
             modelProducer = modelProducer,
             modifier = modifier
                 .fillMaxWidth()
-                .height(210.dp),
+                .height(190.dp),
         )
     }
 }
 
 /**
- * DB-03: Grafik garis tren Savings Rate 6 bulan terakhir menggunakan Vico Chart.
+ * DB-03: Grafik garis tren Savings Rate 6 bulan terakhir (#B2F45B) menggunakan Vico Chart.
  */
 @Composable
 fun SavingsRateTrendVicoChart(
@@ -119,7 +129,7 @@ fun SavingsRateTrendVicoChart(
     modifier: Modifier = Modifier,
 ) {
     val modelProducer = remember { CartesianChartModelProducer() }
-    val lineColor = MaterialTheme.colorScheme.primary
+    val lineColor = MaterialTheme.catatColors.lime
 
     LaunchedEffect(points) {
         if (points.isNotEmpty()) {
@@ -161,8 +171,8 @@ fun SavingsRateTrendVicoChart(
                     lineProvider = LineCartesianLayer.LineProvider.series(
                         LineCartesianLayer.rememberLine(
                             fill = LineCartesianLayer.LineFill.single(fill(lineColor)),
-                        )
-                    )
+                        ),
+                    ),
                 ),
                 startAxis = VerticalAxis.rememberStart(valueFormatter = yFormatter),
                 bottomAxis = HorizontalAxis.rememberBottom(valueFormatter = xFormatter),
@@ -170,18 +180,18 @@ fun SavingsRateTrendVicoChart(
             modelProducer = modelProducer,
             modifier = modifier
                 .fillMaxWidth()
-                .height(190.dp),
+                .height(180.dp),
         )
     }
 }
 
 /**
- * DB-04: Grafik garis Tren Net Worth dari tabel NetWorthSnapshots menggunakan Vico Chart.
+ * DB-04: Grafik garis Tren Net Worth (#B2F45B) dari tabel NetWorthSnapshots menggunakan Vico Chart.
  */
 @Composable
 fun NetWorthTrendVicoChart(
     snapshots: List<NetWorthSnapshot>,
-    lineColor: Color = MaterialTheme.finance.income,
+    lineColor: Color = MaterialTheme.catatColors.lime,
     modifier: Modifier = Modifier,
 ) {
     val modelProducer = remember { CartesianChartModelProducer() }
@@ -226,8 +236,8 @@ fun NetWorthTrendVicoChart(
                     lineProvider = LineCartesianLayer.LineProvider.series(
                         LineCartesianLayer.rememberLine(
                             fill = LineCartesianLayer.LineFill.single(fill(lineColor)),
-                        )
-                    )
+                        ),
+                    ),
                 ),
                 startAxis = VerticalAxis.rememberStart(valueFormatter = yFormatter),
                 bottomAxis = HorizontalAxis.rememberBottom(valueFormatter = xFormatter),
@@ -235,7 +245,7 @@ fun NetWorthTrendVicoChart(
             modelProducer = modelProducer,
             modifier = modifier
                 .fillMaxWidth()
-                .height(210.dp),
+                .height(190.dp),
         )
     }
 }

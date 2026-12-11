@@ -1,40 +1,36 @@
 package com.example.catatrapi.ui.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
+import com.example.catatrapi.R
 
 enum class MainTab(
     val route: String,
     val title: String,
-    val icon: ImageVector,
+    @param:DrawableRes val iconRes: Int,
     val showQuickTransactionFab: Boolean,
 ) {
     DASHBOARD(
         route = "dashboard",
-        title = "Dashboard",
-        icon = Icons.Default.Dashboard,
+        title = "Beranda",
+        iconRes = R.drawable.ic_lucide_home,
         showQuickTransactionFab = true,
     ),
     CASHFLOW(
         route = "cashflow",
-        title = "Cashflow",
-        icon = Icons.Default.AccountBalanceWallet,
+        title = "Arus Kas",
+        iconRes = R.drawable.ic_lucide_arrow_up_down,
         showQuickTransactionFab = true,
     ),
     GOALS_WEALTH(
         route = "goals_wealth",
-        title = "Goals & Wealth",
-        icon = Icons.Default.Savings,
+        title = "Target & Aset",
+        iconRes = R.drawable.ic_lucide_piggy_bank,
         showQuickTransactionFab = false,
     ),
     ANALYTICS(
         route = "analytics",
-        title = "Analytics",
-        icon = Icons.Default.Analytics,
+        title = "Analitik",
+        iconRes = R.drawable.ic_lucide_chart_no_axes_column,
         showQuickTransactionFab = false,
     ),
 }

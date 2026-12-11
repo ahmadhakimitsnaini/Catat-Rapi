@@ -5,25 +5,26 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +32,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +54,9 @@ import com.example.catatrapi.ui.analytics.AnalyticsViewModel
 import com.example.catatrapi.ui.cashflow.CashflowScreen
 import com.example.catatrapi.ui.cashflow.CashflowViewModel
 import com.example.catatrapi.ui.cashflow.TransactionFormSheet
+import com.example.catatrapi.ui.components.CatatRapiBottomBar
+import com.example.catatrapi.ui.components.CatatRapiNavItem
+import com.example.catatrapi.ui.components.CatatRapiSnackbar
 import com.example.catatrapi.ui.dashboard.DashboardScreen
 import com.example.catatrapi.ui.dashboard.DashboardViewModel
 import com.example.catatrapi.ui.goals.GoalDetailScreen
@@ -62,6 +69,10 @@ import com.example.catatrapi.ui.portfolio.PortfolioDetailScreen
 import com.example.catatrapi.ui.portfolio.PortfolioDetailViewModel
 import com.example.catatrapi.ui.portfolio.PortfolioRoutes
 import com.example.catatrapi.ui.portfolio.PortfolioViewModel
+import com.example.catatrapi.ui.settings.SettingsRoutes
+import com.example.catatrapi.ui.settings.SettingsScreen
+import com.example.catatrapi.ui.settings.SettingsViewModel
+import com.example.catatrapi.ui.theme.catatColors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -85,7 +96,7 @@ fun CatatRapiAppRoot(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = MaterialTheme.catatColors.lime)
             }
         }
         (entryState == AppEntryState.NeedsOnboarding || isOnboardingInProgress) && !onboardingCompletedManually -> {
@@ -93,7 +104,7 @@ fun CatatRapiAppRoot(
                 onOnboardingCompleted = {
                     onboardingCompletedManually = true
                     isOnboardingInProgress = false
-                }
+                },
             )
         }
         else -> {
@@ -108,6 +119,7 @@ fun MainScaffold(
     dashboardViewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.catatColors
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: MainTab.DASHBOARD.route
@@ -122,6 +134,7 @@ fun MainScaffold(
     var initialTransactionType by remember { mutableStateOf<TransactionType?>(null) }
     var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var goalsSegment by rememberSaveable { mutableIntStateOf(0) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -162,7 +175,7 @@ fun MainScaffold(
             val result = withTimeoutOrNull(AUTO_SWEEP_UNDO_TIMEOUT_MS) {
                 snackbarHostState.showSnackbar(
                     message = message,
-                    actionLabel = "Urungkan",
+                    actionLabel = "UNDO",
                     withDismissAction = true,
                     duration = SnackbarDuration.Indefinite,
                 )
@@ -185,54 +198,87 @@ fun MainScaffold(
         }
     }
 
+    fun openSettings() {
+        navController.navigate(SettingsRoutes.ROUTE) {
+            launchSingleTop = true
+        }
+    }
+
+    val topLevelRoutes = remember { MainTab.entries.map { it.route }.toSet() }
+    val showBottomBar = currentRoute in topLevelRoutes
     val activeTab = MainTab.entries.firstOrNull {
         currentRoute == it.route || currentRoute.startsWith(it.route + "/")
     } ?: MainTab.DASHBOARD
 
+    val navItems = remember {
+        MainTab.entries.map { tab ->
+            CatatRapiNavItem(
+                route = tab.route,
+                title = tab.title,
+                iconRes = tab.iconRes,
+            )
+        }
+    }
+
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        containerColor = colors.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                CatatRapiSnackbar(snackbarData = data)
+            }
+        },
         bottomBar = {
-            NavigationBar {
-                MainTab.entries.forEach { tab ->
-                    val selected = activeTab == tab
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (!selected) {
-                                navigateToTopLevelTab(tab)
-                            } else if (currentRoute != tab.route) {
-                                navController.popBackStack(tab.route, inclusive = false)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.title,
-                            )
-                        },
-                        label = { Text(tab.title) },
-                    )
-                }
+            if (showBottomBar) {
+                CatatRapiBottomBar(
+                    items = navItems,
+                    selectedRoute = activeTab.route,
+                    onSelect = { item ->
+                        val targetTab = MainTab.entries.first { it.route == item.route }
+                        if (activeTab != targetTab) {
+                            navigateToTopLevelTab(targetTab)
+                        } else if (currentRoute != targetTab.route) {
+                            navController.popBackStack(targetTab.route, inclusive = false)
+                        }
+                    },
+                )
             }
         },
         floatingActionButton = {
-            if (activeTab.showQuickTransactionFab) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingTransaction = null
-                        initialTransactionType = null
-                        showTransactionSheet = true
-                    },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("+ Transaksi") },
-                )
+            if (showBottomBar && activeTab.showQuickTransactionFab) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.lime,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button) {
+                            editingTransaction = null
+                            initialTransactionType = null
+                            showTransactionSheet = true
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+ Transaksi",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onAccent,
+                        )
+                    }
+                }
             }
         },
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = MainTab.DASHBOARD.route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
             composable(MainTab.DASHBOARD.route) {
                 DashboardScreen(
@@ -241,9 +287,17 @@ fun MainScaffold(
                     onOpenGoalDetail = { goalId ->
                         navController.navigate(GoalRoutes.detail(goalId))
                     },
-                    onOpenGoalsTab = { navigateToTopLevelTab(MainTab.GOALS_WEALTH) },
+                    onOpenGoalsTab = {
+                        goalsSegment = 0
+                        navigateToTopLevelTab(MainTab.GOALS_WEALTH)
+                    },
+                    onOpenPortfolioTab = {
+                        goalsSegment = 1
+                        navigateToTopLevelTab(MainTab.GOALS_WEALTH)
+                    },
                     onOpenCashflowTab = { navigateToTopLevelTab(MainTab.CASHFLOW) },
                     onOpenAnalyticsTab = { navigateToTopLevelTab(MainTab.ANALYTICS) },
+                    onOpenSettings = ::openSettings,
                     onQuickTransferClick = {
                         editingTransaction = null
                         initialTransactionType = TransactionType.TRANSFER
@@ -278,6 +332,7 @@ fun MainScaffold(
                     uiState = cashflowUiState,
                     pagedItems = pagedTransactions,
                     snackbarHostState = snackbarHostState,
+                    onOpenSettings = ::openSettings,
                     onPreviousMonth = cashflowViewModel::onPreviousMonth,
                     onNextMonth = cashflowViewModel::onNextMonth,
                     onSearchQueryChange = cashflowViewModel::onSearchQueryChange,
@@ -316,6 +371,9 @@ fun MainScaffold(
                 GoalsScreen(
                     uiState = goalsUiState,
                     snackbarHostState = snackbarHostState,
+                    selectedSegment = goalsSegment,
+                    onSelectSegment = { goalsSegment = it },
+                    onOpenSettings = ::openSettings,
                     onCreateGoal = goalsViewModel::createGoal,
                     onOpenGoal = { goalId -> navController.navigate(GoalRoutes.detail(goalId)) },
                     onConsumeMessage = goalsViewModel::consumeUserMessage,
@@ -385,10 +443,27 @@ fun MainScaffold(
                 val analyticsUiState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
                 AnalyticsScreen(
                     uiState = analyticsUiState,
+                    onOpenSettings = ::openSettings,
                     onPreviousMonth = analyticsViewModel::onPreviousMonth,
                     onNextMonth = analyticsViewModel::onNextMonth,
                     onSelectGranularity = analyticsViewModel::onSelectGranularity,
                     onSelectNetWorthRange = analyticsViewModel::onSelectNetWorthRange,
+                )
+            }
+
+            composable(SettingsRoutes.ROUTE) {
+                val settingsViewModel: SettingsViewModel = hiltViewModel()
+                val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+                SettingsScreen(
+                    uiState = settingsUiState,
+                    snackbarHostState = snackbarHostState,
+                    onBack = { navController.popBackStack() },
+                    onSaveBiometric = settingsViewModel::saveBiometricSettings,
+                    onSaveBuffers = settingsViewModel::saveBufferSettings,
+                    onCreateWallet = settingsViewModel::createWallet,
+                    onUpdateWallet = settingsViewModel::updateWallet,
+                    onArchiveWallet = settingsViewModel::archiveWallet,
+                    onConsumeMessage = settingsViewModel::consumeUserMessage,
                 )
             }
         }

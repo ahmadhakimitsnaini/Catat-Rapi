@@ -55,26 +55,30 @@ object DatabaseEncryptionMigrator {
         if (tempEncryptedFile.exists()) {
             tempEncryptedFile.delete()
         }
+        tempEncryptedFile.createNewFile()
 
         // 2. Buka database plaintext lewat SQLCipher dan ekspor ke berkas terenkripsi
         val plainDb = SQLiteDatabase.openDatabase(
             dbFile.absolutePath,
             ByteArray(0),
             null,
-            SQLiteDatabase.OPEN_READWRITE,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
             null,
         )
         try {
+            // Gunakan execSQL untuk ATTACH agar SQLCipher menandai mHasAttachedDbsLocked=true
+            // dan menjaga seluruh perintah ekspor tetap berada pada koneksi primary yang sama.
+            plainDb.disableWriteAheadLogging()
             val userVersion = plainDb.version
             val sqlKeyString = DatabasePassphraseManager.passphraseToSqlKeyString(passphrase)
-            plainDb.rawExecSQL(
-                "ATTACH DATABASE ? AS encrypted KEY ?",
-                tempEncryptedFile.absolutePath,
-                sqlKeyString,
-            )
-            plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted')")
-            plainDb.rawExecSQL("PRAGMA encrypted.user_version = $userVersion")
-            plainDb.rawExecSQL("DETACH DATABASE encrypted")
+            val escapedPath = tempEncryptedFile.absolutePath.replace("'", "''")
+            val escapedKey = sqlKeyString.replace("'", "''")
+            plainDb.execSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY '$escapedKey'")
+            plainDb.rawQuery("SELECT sqlcipher_export('encrypted')", null).use { cursor ->
+                cursor.moveToFirst()
+            }
+            plainDb.execSQL("PRAGMA encrypted.user_version = $userVersion")
+            plainDb.execSQL("DETACH DATABASE encrypted")
         } finally {
             plainDb.close()
         }

@@ -1,16 +1,15 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.CatatRapi" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/purple_200</item>
-        <item name="colorPrimaryVariant">@color/purple_700</item>
-        <item name="colorOnPrimary">@color/black</item>
-        <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
-        <item name="colorOnSecondary">@color/black</item>
-        <!-- Status bar color. -->
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-        <!-- Customize your theme here. -->
+<resources>
+    <!-- Dark-Only Base Application Theme (Figma #0B0B0D) -->
+    <style name="Theme.CatatRapi" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#B2F45B</item>
+        <item name="colorPrimaryVariant">#0B0B0D</item>
+        <item name="colorOnPrimary">#11130F</item>
+        <item name="colorSecondary">#B3A3FF</item>
+        <item name="colorSecondaryVariant">#8673D5</item>
+        <item name="colorOnSecondary">#11130F</item>
+        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:statusBarColor">#0B0B0D</item>
+        <item name="android:navigationBarColor">#0B0B0D</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

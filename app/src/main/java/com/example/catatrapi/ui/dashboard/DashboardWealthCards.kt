@@ -4,22 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,37 +20,53 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.AssetDistribution
 import com.example.catatrapi.domain.model.AssetDistributionBucket
 import com.example.catatrapi.domain.model.NetWorthSummary
+import com.example.catatrapi.ui.components.CatatRapiSectionHeading
+import com.example.catatrapi.ui.components.CatatRapiStatusChip
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DateFormatterId
 import com.example.catatrapi.ui.components.DonutChartWithLegend
 import com.example.catatrapi.ui.components.DonutSliceUi
 import com.example.catatrapi.ui.portfolio.formatSignedCurrency
 import com.example.catatrapi.ui.portfolio.formatSignedPercent
-import com.example.catatrapi.ui.theme.finance
+import com.example.catatrapi.ui.theme.CatatChartGold
+import com.example.catatrapi.ui.theme.CatatChartViolet
+import com.example.catatrapi.ui.theme.CatatLavender
+import com.example.catatrapi.ui.theme.CatatLime
+import com.example.catatrapi.ui.theme.CatatNeutral
+import com.example.catatrapi.ui.theme.CatatOutline
+import com.example.catatrapi.ui.theme.catatColors
 
 /**
- * DB-01: Kartu Total Net Worth di Dashboard dengan perubahan vs bulan lalu (nominal & %)
- * serta label peringatan "Harga tertunda" bila usia last_price_at > 24 jam.
+ * DB-01: Kartu Kekayaan Bersih di Dashboard sesuai Figma (3:34784):
+ * Latar #1C1C1F, radius 20dp, toggle privasi ikon mata, perubahan vs bulan lalu, dan timestamp harga.
  */
 @Composable
 fun DashboardNetWorthCard(
     summary: NetWorthSummary,
+    isBalanceHidden: Boolean,
+    onToggleBalanceHidden: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    val colors = MaterialTheme.catatColors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -69,125 +78,88 @@ fun DashboardNetWorthCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Total Net Worth",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    text = "Kekayaan bersih",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    modifier = Modifier.weight(1f),
                 )
-
-                if (summary.hasStalePrice) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.finance.warning.copy(alpha = 0.22f),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.finance.warning,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Harga tertunda",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.finance.warning,
-                            )
-                        }
-                    }
-                } else if (summary.hasEstimatedPrice) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                    ) {
-                        Text(
-                            text = "Sebagian estimasi",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
+                IconButton(
+                    onClick = onToggleBalanceHidden,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (isBalanceHidden) R.drawable.ic_lucide_eye_off else R.drawable.ic_lucide_eye,
+                        ),
+                        contentDescription = if (isBalanceHidden) "Tampilkan nominal" else "Sembunyikan nominal",
+                        tint = colors.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
             Text(
-                text = CurrencyFormatter.format(summary.netWorth),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                text = if (isBalanceHidden) "Rp••••••••" else CurrencyFormatter.format(summary.netWorth),
+                style = MaterialTheme.typography.displaySmall,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            // Perubahan vs bulan lalu (nominal & %)
             val changeAmt = summary.changeAmountVsLastMonth
             val changePct = summary.changePercentVsLastMonth
             if (changeAmt != null) {
-                val changeColor = if (changeAmt.signum() >= 0) {
-                    MaterialTheme.finance.income
-                } else {
-                    MaterialTheme.finance.expense
-                }
-                val pctSuffix = changePct?.let { " (${formatSignedPercent(it)})" } ?: ""
+                val changeColor = if (changeAmt.signum() >= 0) colors.success else colors.error
+                val pctSuffix = changePct?.let { " · ${formatSignedPercent(it)}" } ?: ""
                 Text(
-                    text = "${formatSignedCurrency(changeAmt)}$pctSuffix vs bulan lalu",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
+                    text = if (isBalanceHidden) {
+                        "•••• dari bulan lalu"
+                    } else {
+                        "${formatSignedCurrency(changeAmt)}$pctSuffix dari bulan lalu"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = changeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
                 Text(
-                    text = "Snapshot harian tercatat • Perbandingan bulan lalu akan muncul otomatis",
+                    text = "Snapshot harian tercatat · perbandingan bulan lalu otomatis",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                    color = colors.muted,
+                    maxLines = 2,
                 )
             }
-
-            if (summary.hasStalePrice && summary.oldestPriceTimestamp != null) {
-                Text(
-                    text = "Berdasarkan harga per ${DateFormatterId.shortDateTime(summary.oldestPriceTimestamp)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.finance.warning,
-                )
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.15f),
-            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Total Kas (termasuk Target)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                val timestampLabel = summary.oldestPriceTimestamp?.let {
+                    "Harga per ${DateFormatterId.shortDateTime(it)}"
+                } ?: "Kas ${CurrencyFormatter.format(summary.totalWalletBalance)} · Investasi ${CurrencyFormatter.format(summary.totalInvestmentValue)}"
+
+                Text(
+                    text = if (isBalanceHidden) "Data lokal terenkripsi" else timestampLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+
+                if (summary.hasStalePrice) {
+                    CatatRapiStatusChip(
+                        label = "Harga tertunda",
+                        containerColor = colors.warningBg,
+                        contentColor = colors.warning,
                     )
-                    Text(
-                        text = CurrencyFormatter.format(summary.totalWalletBalance),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "Portofolio Investasi",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                    )
-                    Text(
-                        text = CurrencyFormatter.format(summary.totalInvestmentValue),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                } else if (summary.hasEstimatedPrice) {
+                    CatatRapiStatusChip(
+                        label = "Sebagian estimasi",
+                        containerColor = colors.outline,
+                        contentColor = colors.muted,
                     )
                 }
             }
@@ -196,7 +168,7 @@ fun DashboardNetWorthCard(
 }
 
 /**
- * DB-02: Grafik Donat Distribusi Aset (Kas Bebas, Dana Target, Saham, Reksadana, Emas, Kripto; total = 100%).
+ * DB-02: Grafik Donat Distribusi Aset memakai palet 6 warna resmi Figma (3:34453).
  */
 @Composable
 fun AssetDistributionCard(
@@ -204,40 +176,29 @@ fun AssetDistributionCard(
     onOpenAnalytics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.catatColors
     var selectedSliceId by remember { mutableStateOf<String?>(null) }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Distribusi Aset",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Komposisi kas bebas, dana target, dan kelas investasi",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onOpenAnalytics) {
-                    Text("Analytics")
-                }
-            }
+            CatatRapiSectionHeading(
+                title = "Komposisi kekayaan",
+                actionLabel = "Analitik",
+                onActionClick = onOpenAnalytics,
+            )
 
             if (distribution.isEmpty) {
                 Text(
                     text = "Belum ada aset atau saldo tercatat untuk menampilkan komposisi kekayaan.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             } else {
                 val donutSlices = remember(distribution.slices) {
@@ -253,10 +214,12 @@ fun AssetDistributionCard(
                 }
                 DonutChartWithLegend(
                     slices = donutSlices,
-                    centerTitle = "Total Kekayaan",
-                    centerValue = CurrencyFormatter.format(distribution.totalWealth),
+                    centerTitle = "Total",
+                    centerValue = "100%",
                     selectedSliceId = selectedSliceId,
                     onSliceSelect = { selectedSliceId = it },
+                    chartSize = 140.dp,
+                    strokeWidth = 22.dp,
                 )
             }
         }
@@ -264,10 +227,10 @@ fun AssetDistributionCard(
 }
 
 internal fun colorForAssetBucket(bucket: AssetDistributionBucket): Color = when (bucket) {
-    AssetDistributionBucket.FREE_CASH -> Color(0xFF2E7D32)      // Hijau tua — Kas Bebas
-    AssetDistributionBucket.ALLOCATED_GOALS -> Color(0xFF00897B) // Teal — Dana Target
-    AssetDistributionBucket.STOCK -> Color(0xFF1565C0)           // Biru — Saham
-    AssetDistributionBucket.MUTUAL_FUND -> Color(0xFF6A1B9A)     // Ungu — Reksadana
-    AssetDistributionBucket.GOLD -> Color(0xFFF9A825)            // Emas — Emas
-    AssetDistributionBucket.CRYPTO -> Color(0xFFE65100)          // Oranye — Kripto
+    AssetDistributionBucket.FREE_CASH -> CatatLime        // #B2F45B — Kas Bebas
+    AssetDistributionBucket.ALLOCATED_GOALS -> CatatLavender // #B3A3FF — Dana Target
+    AssetDistributionBucket.STOCK -> CatatChartViolet     // #8673D5 — Saham
+    AssetDistributionBucket.MUTUAL_FUND -> CatatChartGold // #D6BD79 — Reksadana
+    AssetDistributionBucket.GOLD -> CatatNeutral          // #85858F — Emas
+    AssetDistributionBucket.CRYPTO -> CatatOutline        // #39393F — Kripto
 }
