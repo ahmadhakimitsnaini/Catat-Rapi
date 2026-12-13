@@ -1,5 +1,8 @@
 package com.example.catatrapi.ui.analytics
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +23,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +46,16 @@ import com.example.catatrapi.domain.model.AssetClassPerformance
 import com.example.catatrapi.domain.model.CashflowBarBucket
 import com.example.catatrapi.domain.model.CashflowChartGranularity
 import com.example.catatrapi.domain.model.CategoryExpenseRankItem
+import com.example.catatrapi.domain.model.ExportFormat
 import com.example.catatrapi.domain.model.MonthlyComparisonSummary
 import com.example.catatrapi.domain.model.MonthlySavingsRatePoint
 import com.example.catatrapi.domain.model.NetWorthRange
 import com.example.catatrapi.domain.model.NetWorthSnapshot
 import com.example.catatrapi.domain.model.TransactionCategory
+import com.example.catatrapi.domain.usecase.PrepareMonthlyExportReportUseCase
+import com.example.catatrapi.ui.components.CatatRapiFilledButton
 import com.example.catatrapi.ui.components.CatatRapiMonthSelector
+import com.example.catatrapi.ui.components.CatatRapiOutlinedButton
 import com.example.catatrapi.ui.components.CatatRapiTopAppBar
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import com.example.catatrapi.ui.components.DonutChartWithLegend
@@ -86,14 +95,41 @@ private val SNAPSHOT_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("
 @Composable
 fun AnalyticsScreen(
     uiState: AnalyticsUiState,
+    snackbarHostState: SnackbarHostState? = null,
     onOpenSettings: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSelectGranularity: (CashflowChartGranularity) -> Unit,
     onSelectNetWorthRange: (NetWorthRange) -> Unit,
+    onExportReport: (ExportFormat, Uri) -> Unit = { _, _ -> },
+    onConsumeMessage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.catatColors
+
+    LaunchedEffect(uiState.userMessage) {
+        val message = uiState.userMessage ?: return@LaunchedEffect
+        snackbarHostState?.showSnackbar(message)
+        onConsumeMessage()
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType),
+        onResult = { uri ->
+            if (uri != null) {
+                onExportReport(ExportFormat.CSV, uri)
+            }
+        },
+    )
+
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType),
+        onResult = { uri ->
+            if (uri != null) {
+                onExportReport(ExportFormat.PDF, uri)
+            }
+        },
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -210,6 +246,30 @@ fun AnalyticsScreen(
                         totalFloatingPl = report.totalInvestmentFloatingPl,
                         totalRoiPercent = report.totalInvestmentRoiPercent,
                         classes = report.investmentPerformanceByClass,
+                    )
+                }
+
+                // 10. Ekspor Laporan Bulanan (DB-05: CSV & PDF via SAF)
+                item {
+                    MonthlyReportExportCard(
+                        monthLabel = monthLabel,
+                        isExporting = uiState.isExporting,
+                        onExportCsv = {
+                            createCsvLauncher.launch(
+                                PrepareMonthlyExportReportUseCase.suggestedFileName(
+                                    yearMonth = report.selectedMonth,
+                                    format = ExportFormat.CSV,
+                                )
+                            )
+                        },
+                        onExportPdf = {
+                            createPdfLauncher.launch(
+                                PrepareMonthlyExportReportUseCase.suggestedFileName(
+                                    yearMonth = report.selectedMonth,
+                                    format = ExportFormat.PDF,
+                                )
+                            )
+                        },
                     )
                 }
             }
@@ -766,6 +826,75 @@ private fun InvestmentPerformanceCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyReportExportCard(
+    monthLabel: String,
+    isExporting: Boolean,
+    onExportCsv: () -> Unit,
+    onExportPdf: () -> Unit,
+) {
+    val colors = MaterialTheme.catatColors
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Ekspor laporan bulanan",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text,
+                )
+                Text(
+                    text = "Simpan arsip pemasukan, pengeluaran per kategori, dan daftar transaksi $monthLabel ke perangkat melalui Storage Access Framework.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+
+            if (isExporting) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.lime,
+                    )
+                    Text(
+                        text = "Menyusun berkas laporan…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CatatRapiOutlinedButton(
+                    text = "Ekspor CSV",
+                    onClick = onExportCsv,
+                    enabled = !isExporting,
+                    modifier = Modifier.weight(1f),
+                )
+                CatatRapiFilledButton(
+                    text = "Ekspor PDF",
+                    onClick = onExportPdf,
+                    enabled = !isExporting,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

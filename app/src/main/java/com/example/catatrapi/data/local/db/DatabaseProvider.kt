@@ -167,6 +167,16 @@ object DatabaseProvider {
         }
     }
 
+    /**
+     * Menutup instance database aktif secara aman (mis. sebelum penggantian berkas database saat pemulihan cadangan).
+     */
+    fun closeAndReset() {
+        synchronized(this) {
+            INSTANCE?.close()
+            INSTANCE = null
+        }
+    }
+
     private fun buildEncryptedDatabase(
         appContext: Context,
         passphraseManager: DatabasePassphraseManager,

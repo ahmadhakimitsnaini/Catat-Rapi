@@ -11,15 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,11 +31,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.WalletType
 import com.example.catatrapi.ui.components.CurrencyFormatter
 import java.math.BigDecimal
@@ -111,12 +109,15 @@ fun OnboardingScreen(
                                     label = { Text(type.toReadableLabel()) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = when (type) {
-                                                WalletType.CASH -> Icons.Default.AccountBalanceWallet
-                                                WalletType.BANK -> Icons.Default.AccountBalance
-                                                WalletType.EWALLET -> Icons.Default.Smartphone
-                                            },
+                                            painter = painterResource(
+                                                id = when (type) {
+                                                    WalletType.CASH -> R.drawable.ic_lucide_wallet
+                                                    WalletType.BANK -> R.drawable.ic_lucide_landmark
+                                                    WalletType.EWALLET -> R.drawable.ic_lucide_smartphone
+                                                },
+                                            ),
                                             contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     },
                                 )
@@ -164,9 +165,10 @@ fun OnboardingScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Savings,
+                                painter = painterResource(id = R.drawable.ic_lucide_piggy_bank),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
                             )
                             Text(
                                 text = "Target Tabungan Pertama (Opsional)",

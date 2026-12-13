@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.catatrapi.R
 import com.example.catatrapi.domain.model.InvestmentLog
 import com.example.catatrapi.domain.model.InvestmentLogType
 import com.example.catatrapi.ui.components.CurrencyFormatter
@@ -161,8 +162,9 @@ fun PortfolioDetailScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Default.Sync,
+                                    painter = painterResource(id = R.drawable.ic_lucide_refresh_cw),
                                     contentDescription = "Sinkronkan Harga Pasar",
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }

@@ -443,11 +443,14 @@ fun MainScaffold(
                 val analyticsUiState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
                 AnalyticsScreen(
                     uiState = analyticsUiState,
+                    snackbarHostState = snackbarHostState,
                     onOpenSettings = ::openSettings,
                     onPreviousMonth = analyticsViewModel::onPreviousMonth,
                     onNextMonth = analyticsViewModel::onNextMonth,
                     onSelectGranularity = analyticsViewModel::onSelectGranularity,
                     onSelectNetWorthRange = analyticsViewModel::onSelectNetWorthRange,
+                    onExportReport = analyticsViewModel::exportMonthlyReport,
+                    onConsumeMessage = analyticsViewModel::consumeUserMessage,
                 )
             }
 
@@ -463,6 +466,8 @@ fun MainScaffold(
                     onCreateWallet = settingsViewModel::createWallet,
                     onUpdateWallet = settingsViewModel::updateWallet,
                     onArchiveWallet = settingsViewModel::archiveWallet,
+                    onExportEncryptedBackup = settingsViewModel::exportEncryptedBackup,
+                    onImportEncryptedBackup = settingsViewModel::importEncryptedBackup,
                     onConsumeMessage = settingsViewModel::consumeUserMessage,
                 )
             }

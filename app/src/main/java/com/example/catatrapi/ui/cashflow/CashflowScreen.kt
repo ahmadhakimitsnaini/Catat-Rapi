@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -525,7 +524,13 @@ private fun WalletCarouselSection(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Arsipkan dompet") },
-                                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_lucide_archive),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
                                         onClick = {
                                             menuExpanded = false
                                             onArchiveWalletClick(wallet)
