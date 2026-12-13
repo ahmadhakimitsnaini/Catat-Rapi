@@ -1,9 +1,19 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+# CatatRapi R8 / ProGuard Rules (Sprint 10 Hardening — NFR-R6, NFR-S2, NFR-S7)
+# AGP combines all keep rule files in src/main/keepRules for R8 release builds.
 
 # Keep SQLCipher JNI classes and methods (NFR-S2)
 -keep class net.zetetic.database.** { *; }
 -dontwarn net.zetetic.database.**
+
+# Keep Room database, entities, DAOs, and generated implementations (NFR-R2)
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-keep @androidx.room.Dao abstract class * { *; }
+-keep class com.example.catatrapi.data.local.db.CatatRapiDatabase_Impl { *; }
+
+# Keep Hilt Workers & WorkManager CoroutineWorker subclasses (Sprint 9)
+-keep class com.example.catatrapi.data.worker.** extends androidx.work.ListenableWorker { *; }
 
 # Keep Market Price API DTOs & Retrofit interfaces (Sprint 8 — IV-07)
 -keep class com.example.catatrapi.data.remote.dto.** { *; }
@@ -11,4 +21,16 @@
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
 -keepclassmembers,allowshrinking,allowobfuscation interface * {
     @retrofit2.http.* <methods>;
+}
+
+# Preserve clean stack traces for crash diagnostics without exposing developer paths (NFR-R6)
+-keepattributes SourceFile, LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Strip verbose/debug/info logs in release builds so financial data cannot leak to logcat (NFR-R6, NFR-S7)
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
 }

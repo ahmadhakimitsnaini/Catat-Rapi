@@ -1,5 +1,7 @@
 package com.example.catatrapi.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,7 +76,7 @@ import java.math.BigDecimal
  * Layar Pengaturan penuh sesuai Figma (3:39166):
  * - Kartu atas #B2F45B (Akun opsional — placeholder sementara)
  * - Pengaturan aktif: Biometrik & PIN, Perlindungan layar, Buffer B_min, Buffer B_sweep, Kelola dompet
- * - Grup bawah: Ekspor / impor terenkripsi (placeholder sementara) & Privasi
+ * - Grup bawah: Ekspor / impor terenkripsi (NFR-S5) & Privasi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,13 +93,17 @@ fun SettingsScreen(
     onCreateWallet: (String, WalletType, BigDecimal) -> Unit,
     onUpdateWallet: (Long, String, WalletType) -> Unit,
     onArchiveWallet: (Long) -> Unit,
+    onExportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
+    onImportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.catatColors
     var showBiometricSheet by remember { mutableStateOf(false) }
     var showBufferSheet by remember { mutableStateOf(false) }
     var showWalletsSheet by remember { mutableStateOf(false) }
+    var showBackupSheet by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var showWalletFormDialog by remember { mutableStateOf(false) }
     var archivingWallet by remember { mutableStateOf<Wallet?>(null) }
@@ -178,7 +185,7 @@ fun SettingsScreen(
                             .clip(RoundedCornerShape(20.dp))
                             .clickable {
                                 infoDialog = "Akun Opsional (Segera Hadir)" to
-                                    "Saat ini CatatRapi beroperasi 100% lokal tanpa akun agar privasi penuh tetap di perangkatmu. Fitur akun opsional dan cadangan terenkripsi akan hadir pada pembaruan berikutnya."
+                                    "Saat ini CatatRapi beroperasi 100% lokal tanpa akun agar privasi penuh tetap di perangkatmu. Untuk memindahkan atau mencadangkan data, gunakan fitur Ekspor / impor terenkripsi di bawah."
                             },
                     ) {
                         Column(
@@ -283,7 +290,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Kartu Bawah: Ekspor/Impor (Placeholder) & Privasi
+                // 3. Kartu Bawah: Ekspor/Impor Terenkripsi & Privasi
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -298,11 +305,8 @@ fun SettingsScreen(
                                 iconRes = R.drawable.ic_lucide_lock_keyhole,
                                 title = "Ekspor / impor terenkripsi",
                                 subtitle = "Cadangan lokal dengan frasa sandi",
-                                trailingValue = null,
-                                onClick = {
-                                    infoDialog = "Ekspor / Impor Terenkripsi (Segera Hadir)" to
-                                        "Fitur ekspor & impor berkas cadangan lokal berenkripsi frasa sandi sedang disiapkan pada sprint berikutnya."
-                                },
+                                trailingValue = if (uiState.isBackupBusy) "Proses…" else null,
+                                onClick = { showBackupSheet = true },
                             )
                             SettingsInfoRow(
                                 iconRes = R.drawable.ic_lucide_shield_check,
@@ -411,6 +415,50 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { archivingWallet = null }) {
                     Text("Batal", color = colors.muted)
+                }
+            },
+        )
+    }
+
+    if (showBackupSheet) {
+        EncryptedBackupSheet(
+            isBusy = uiState.isBackupBusy,
+            onDismiss = { showBackupSheet = false },
+            onExportBackup = onExportEncryptedBackup,
+            onImportBackup = onImportEncryptedBackup,
+        )
+    }
+
+    if (uiState.requiresAppRestartAfterRestore) {
+        AlertDialog(
+            onDismissRequest = { /* Wajib muat ulang agar koneksi Room baru aktif */ },
+            containerColor = colors.card,
+            title = {
+                Text(
+                    text = "Pemulihan Cadangan Berhasil",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text,
+                )
+            },
+            text = {
+                Text(
+                    text = "Database terenkripsi berhasil dipulihkan. Muat ulang aplikasi sekarang agar seluruh data terbaru tampil dengan benar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                        if (launchIntent?.component != null) {
+                            val restartIntent = Intent.makeRestartActivityTask(launchIntent.component)
+                            context.startActivity(restartIntent)
+                        }
+                        Runtime.getRuntime().exit(0)
+                    },
+                ) {
+                    Text("Muat Ulang Aplikasi", color = colors.lime)
                 }
             },
         )

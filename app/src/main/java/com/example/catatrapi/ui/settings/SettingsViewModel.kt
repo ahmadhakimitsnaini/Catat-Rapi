@@ -1,7 +1,9 @@
 package com.example.catatrapi.ui.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.catatrapi.data.local.db.DatabaseBackupManager
 import com.example.catatrapi.domain.model.FinancialSettings
 import com.example.catatrapi.domain.model.Wallet
 import com.example.catatrapi.domain.model.WalletType
@@ -24,6 +26,8 @@ data class SettingsUiState(
     val settings: FinancialSettings = FinancialSettings(),
     val wallets: List<Wallet> = emptyList(),
     val isLoading: Boolean = true,
+    val isBackupBusy: Boolean = false,
+    val requiresAppRestartAfterRestore: Boolean = false,
     val userMessage: String? = null,
 )
 
@@ -34,19 +38,26 @@ class SettingsViewModel @Inject constructor(
     private val createWalletUseCase: CreateWalletUseCase,
     private val updateWalletUseCase: UpdateWalletUseCase,
     private val archiveWalletUseCase: ArchiveWalletUseCase,
+    private val databaseBackupManager: DatabaseBackupManager,
 ) : ViewModel() {
 
     private val userMessageFlow = MutableStateFlow<String?>(null)
+    private val isBackupBusyFlow = MutableStateFlow(false)
+    private val requiresRestartFlow = MutableStateFlow(false)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         financialPreferencesRepository.observeSettings(),
         getActiveWalletsUseCase(),
+        isBackupBusyFlow,
+        requiresRestartFlow,
         userMessageFlow,
-    ) { settings, wallets, message ->
+    ) { settings, wallets, isBackupBusy, requiresRestart, message ->
         SettingsUiState(
             settings = settings,
             wallets = wallets,
             isLoading = false,
+            isBackupBusy = isBackupBusy,
+            requiresAppRestartAfterRestore = requiresRestart,
             userMessage = message,
         )
     }.stateIn(
@@ -122,6 +133,46 @@ class SettingsViewModel @Inject constructor(
             }.onFailure { err ->
                 userMessageFlow.value = err.message ?: "Gagal mengarsipkan dompet."
             }
+        }
+    }
+
+    fun exportEncryptedBackup(destinationUri: Uri, passphrase: String) {
+        if (isBackupBusyFlow.value) return
+        viewModelScope.launch {
+            isBackupBusyFlow.value = true
+            runCatching {
+                databaseBackupManager.exportEncryptedBackup(
+                    destinationUri = destinationUri,
+                    userPassphrase = passphrase,
+                )
+            }.onSuccess { outcome ->
+                val sizeKb = (outcome.writtenBytes / 1024L).coerceAtLeast(1L)
+                userMessageFlow.value =
+                    "Cadangan terenkripsi berhasil diekspor ($sizeKb KB, skema v${outcome.schemaVersion})."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal mengekspor cadangan database."
+            }
+            isBackupBusyFlow.value = false
+        }
+    }
+
+    fun importEncryptedBackup(sourceUri: Uri, passphrase: String) {
+        if (isBackupBusyFlow.value) return
+        viewModelScope.launch {
+            isBackupBusyFlow.value = true
+            runCatching {
+                databaseBackupManager.importEncryptedBackup(
+                    sourceUri = sourceUri,
+                    userPassphrase = passphrase,
+                )
+            }.onSuccess { outcome ->
+                requiresRestartFlow.value = outcome.requiresAppRestart
+                userMessageFlow.value =
+                    "Cadangan terenkripsi (v${outcome.schemaVersion}) berhasil dipulihkan."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal memulihkan cadangan database."
+            }
+            isBackupBusyFlow.value = false
         }
     }
 

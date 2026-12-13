@@ -74,6 +74,19 @@ class QualityGate1BenchmarkTest {
             )
         }
 
+        // JIT warm-up singkat pada sampel kecil agar pengukuran 10.000 transaksi stabil di berbagai JVM
+        val warmupSample = dataset.take(100)
+        CalculateMonthlyCashflowSummaryUseCase.summarize(warmupSample)
+        EvaluateCategoryBudgetUseCase.evaluateAll(budgets, warmupSample)
+        CalculateImpactWarningUseCase.calculate(
+            transactionsLast30Days = warmupSample,
+            earliestTransactionTimestamp = now - 29L * 86_400_000L,
+            goalsWithContributions = goals,
+            manualDailyLimit = null,
+            now = now,
+            zoneId = ZoneOffset.UTC,
+        )
+
         val elapsedMs = measureTimeMillis {
             val summary = CalculateMonthlyCashflowSummaryUseCase.summarize(dataset)
             assertTrue(summary.totalExpense > BigDecimal.ZERO)

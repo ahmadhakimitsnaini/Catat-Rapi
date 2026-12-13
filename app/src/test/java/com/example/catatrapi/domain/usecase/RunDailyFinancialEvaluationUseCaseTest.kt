@@ -278,7 +278,7 @@ class RunDailyFinancialEvaluationUseCaseTest {
         override suspend fun getTransactionById(id: Long): Transaction? = txs.firstOrNull { it.id == id }
         override suspend fun recordTransactionAtomically(transaction: Transaction): Long = 1L
         override suspend fun transferBetweenWalletsAtomically(transfer: Transaction): Long = 1L
-        override suspend fun editTransactionAtomically(updated: Transaction) = Unit
+        override suspend fun editTransactionAtomically(updatedTransaction: Transaction) = Unit
         override suspend fun deleteTransactionAtomically(transactionId: Long) = Unit
     }
 

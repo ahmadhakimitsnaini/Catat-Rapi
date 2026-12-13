@@ -33,7 +33,7 @@ import com.example.catatrapi.data.local.entity.WalletEntity
         NetWorthSnapshotEntity::class,
         RecurringTransactionEntity::class,
     ],
-    version = 6,
+    version = CatatRapiDatabase.VERSION,
     exportSchema = true
 )
 @TypeConverters(BigDecimalTypeConverter::class)
@@ -46,5 +46,8 @@ abstract class CatatRapiDatabase : RoomDatabase() {
     abstract fun netWorthSnapshotDao(): NetWorthSnapshotDao
     abstract fun recurringTransactionDao(): RecurringTransactionDao
 
-    companion object { const val NAME = "catatrapi.db" }
+    companion object {
+        const val NAME = "catatrapi.db"
+        const val VERSION = 6
+    }
 }
