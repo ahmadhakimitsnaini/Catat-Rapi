@@ -10,6 +10,8 @@ import com.example.catatrapi.data.remote.api.MarketPriceCacheInterceptor
 import com.example.catatrapi.data.remote.api.MarketPriceRemoteDataSource
 import com.example.catatrapi.data.remote.api.MarketstackApi
 import com.example.catatrapi.data.remote.api.MetalPriceApi
+import com.example.catatrapi.data.remote.api.SupabaseAuthApi
+import com.example.catatrapi.data.remote.api.SupabaseAuthConfig
 import com.example.catatrapi.data.remote.api.TiingoApi
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -19,7 +21,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 import okhttp3.Cache
 import okhttp3.ConnectionSpec
@@ -128,6 +132,51 @@ object NetworkModule {
         .addConverterFactory(GsonConverterFactory.create(gson))
         .build()
         .create(MetalPriceApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSupabaseAuthConfig(): SupabaseAuthConfig = SupabaseAuthConfig(
+        projectUrl = BuildConfig.SUPABASE_URL,
+        anonKey = BuildConfig.SUPABASE_ANON_KEY,
+    )
+
+    /**
+     * OkHttpClient khusus Supabase Auth tanpa HTTP cache agar token/kredensial tidak pernah
+     * tersimpan polos pada cache disk HTTP (NFR-S3, NFR-S6).
+     */
+    @Provides
+    @Singleton
+    @Named("supabaseAuth")
+    fun provideSupabaseAuthOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+        .addInterceptor { chain ->
+            val request = chain.request()
+            if (!request.url.isHttps) {
+                throw IOException("Koneksi non-HTTPS ditolak (NFR-S6).")
+            }
+            val updated = request.newBuilder()
+                .header("Accept", "application/json")
+                .build()
+            chain.proceed(updated)
+        }
+        .connectTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(NETWORK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideSupabaseAuthApi(
+        @Named("supabaseAuth") okHttpClient: OkHttpClient,
+        gson: Gson,
+    ): SupabaseAuthApi = Retrofit.Builder()
+        // Base URL placeholder karena seluruh endpoint memakai @Url dinamis dari SupabaseAuthConfig
+        .baseUrl("https://supabase.co/")
+        .client(okHttpClient)
+        .addConverterFactory(GsonConverterFactory.create(gson))
+        .build()
+        .create(SupabaseAuthApi::class.java)
 
     @Provides
     @Singleton

@@ -14,6 +14,7 @@ import com.example.catatrapi.domain.model.SavingGoalProgress
 import com.example.catatrapi.domain.model.SpendableBalance
 import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.Wallet
+import com.example.catatrapi.domain.repository.AuthRepository
 import com.example.catatrapi.domain.repository.FinancialPreferencesRepository
 import com.example.catatrapi.domain.repository.SavingGoalRepository
 import com.example.catatrapi.domain.repository.TransactionRepository
@@ -48,6 +49,7 @@ data class DashboardGoalSummary(
 
 data class DashboardUiState(
     val isLoading: Boolean = true,
+    val userFirstName: String? = null,
     val wallets: List<Wallet> = emptyList(),
     val spendableBalance: SpendableBalance = SpendableBalance(BigDecimal.ZERO),
     val netWorthSummary: NetWorthSummary = NetWorthSummary(),
@@ -73,6 +75,7 @@ class DashboardViewModel @Inject constructor(
     calculateImpactWarningUseCase: CalculateImpactWarningUseCase,
     private val autoSweepSurplusUseCase: AutoSweepSurplusUseCase,
     private val financialPreferencesRepository: FinancialPreferencesRepository,
+    authRepository: AuthRepository,
 ) : ViewModel() {
 
     private val impactDismissedFlow = MutableStateFlow(false)
@@ -129,15 +132,21 @@ class DashboardViewModel @Inject constructor(
     val uiState: StateFlow<DashboardUiState> = combine(
         coreFinancialFlow,
         secondaryFlow,
-    ) { core, secondary ->
+        authRepository.observeAuthSession(),
+    ) { core, secondary, authSession ->
         val now = System.currentTimeMillis()
         val topGoals = mapTopGoals(
             goalsWithProgress = core.goals,
             allContributions = core.contributions,
             now = now,
         )
+        val firstName = authSession.activeProfile?.displayName
+            ?.trim()
+            ?.substringBefore(' ')
+            ?.takeIf { it.isNotBlank() }
         DashboardUiState(
             isLoading = false,
+            userFirstName = firstName,
             wallets = core.wallets,
             spendableBalance = core.spendable,
             netWorthSummary = secondary.netWorth,

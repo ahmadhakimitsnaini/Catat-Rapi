@@ -42,6 +42,8 @@ android {
         buildConfigField("String", "COINMARKETCAP_API_KEY", readApiKey("COINMARKETCAP_API_KEY"))
         buildConfigField("String", "METALPRICE_API_KEY", readApiKey("METALPRICE_API_KEY"))
         buildConfigField("String", "MARKETSTACK_API_KEY", readApiKey("MARKETSTACK_API_KEY"))
+        buildConfigField("String", "SUPABASE_URL", readApiKey("SUPABASE_URL"))
+        buildConfigField("String", "SUPABASE_ANON_KEY", readApiKey("SUPABASE_ANON_KEY"))
     }
 
     buildTypes {

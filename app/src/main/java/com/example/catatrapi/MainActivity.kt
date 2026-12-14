@@ -1,12 +1,15 @@
 package com.example.catatrapi
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,13 +26,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.catatrapi.domain.repository.AuthRepository
 import com.example.catatrapi.domain.repository.FinancialPreferencesRepository
 import com.example.catatrapi.ui.auth.BiometricAuthManager
 import com.example.catatrapi.ui.auth.LockScreen
 import com.example.catatrapi.ui.navigation.CatatRapiAppRoot
+import com.example.catatrapi.ui.splash.CatatRapiSplashScreen
 import com.example.catatrapi.ui.theme.CatatRapiTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -37,8 +43,12 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var financialPreferencesRepository: FinancialPreferencesRepository
 
+    @Inject
+    lateinit var authRepository: AuthRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handlePasswordRecoveryDeepLink(intent)
 
         // Dark-only edge-to-edge system bars selaras dengan latar #0B0B0D Figma
         enableEdgeToEdge(
@@ -61,6 +71,14 @@ class MainActivity : FragmentActivity() {
                 var wasBiometricEnabled by rememberSaveable { mutableStateOf<Boolean?>(null) }
                 var lastBackgroundAt by rememberSaveable { mutableStateOf<Long?>(null) }
                 var authError by remember { mutableStateOf<String?>(null) }
+                var hasSplashFinished by rememberSaveable { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    if (!hasSplashFinished) {
+                        delay(900L)
+                        hasSplashFinished = true
+                    }
+                }
 
                 val currentSettings = settings
 
@@ -123,30 +141,76 @@ class MainActivity : FragmentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                LaunchedEffect(isLockRequired) {
-                    if (isLockRequired) {
+                val showSplash = !hasSplashFinished || currentSettings == null
+
+                LaunchedEffect(showSplash, isLockRequired) {
+                    if (!showSplash && isLockRequired) {
                         triggerPrompt()
                     }
                 }
 
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    when {
-                        currentSettings == null -> {
-                            // Tahan render layar finansial sampai status kunci keamanan selesai dimuat dari DataStore
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                        isLockRequired -> {
-                            LockScreen(
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    val activeStage = when {
+                        showSplash -> 0
+                        isLockRequired -> 1
+                        else -> 2
+                    }
+                    Crossfade(
+                        targetState = activeStage,
+                        animationSpec = tween(durationMillis = 260),
+                        label = "app_root_stage",
+                    ) { stage ->
+                        when (stage) {
+                            0 -> CatatRapiSplashScreen()
+                            1 -> LockScreen(
                                 errorMessage = authError,
                                 onUnlockClick = { triggerPrompt() },
                             )
-                        }
-                        else -> {
-                            CatatRapiAppRoot()
+                            else -> CatatRapiAppRoot()
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePasswordRecoveryDeepLink(intent)
+    }
+
+    /**
+     * Menangkap deep link pemulihan password Supabase:
+     * `catatrapi://reset-password#access_token=...&type=recovery`
+     */
+    private fun handlePasswordRecoveryDeepLink(intent: Intent?) {
+        val data: Uri = intent?.data ?: return
+        if (!data.scheme.equals("catatrapi", ignoreCase = true) ||
+            !data.host.equals("reset-password", ignoreCase = true)
+        ) {
+            return
+        }
+        val params = parseUriParams(data.fragment) + parseUriParams(data.encodedQuery)
+        val accessToken = params["access_token"]
+        if (!accessToken.isNullOrBlank()) {
+            authRepository.acceptPasswordRecoveryToken(accessToken)
+        }
+    }
+
+    private fun parseUriParams(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split("&")
+            .mapNotNull { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0) return@mapNotNull null
+                val key = Uri.decode(pair.substring(0, idx))
+                val value = Uri.decode(pair.substring(idx + 1))
+                key to value
+            }
+            .toMap()
     }
 }

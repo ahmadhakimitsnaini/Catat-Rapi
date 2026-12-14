@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.catatrapi.data.local.db.DatabaseBackupManager
 import com.example.catatrapi.domain.model.FinancialSettings
+import com.example.catatrapi.domain.model.UserProfile
 import com.example.catatrapi.domain.model.Wallet
 import com.example.catatrapi.domain.model.WalletType
+import com.example.catatrapi.domain.repository.AuthRepository
 import com.example.catatrapi.domain.repository.FinancialPreferencesRepository
 import com.example.catatrapi.domain.usecase.ArchiveWalletUseCase
 import com.example.catatrapi.domain.usecase.CreateWalletUseCase
@@ -25,8 +27,11 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val settings: FinancialSettings = FinancialSettings(),
     val wallets: List<Wallet> = emptyList(),
+    val accountProfile: UserProfile? = null,
     val isLoading: Boolean = true,
     val isBackupBusy: Boolean = false,
+    val isAccountBusy: Boolean = false,
+    val passwordUpdatedSuccess: Boolean = false,
     val requiresAppRestartAfterRestore: Boolean = false,
     val userMessage: String? = null,
 )
@@ -34,6 +39,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val financialPreferencesRepository: FinancialPreferencesRepository,
+    private val authRepository: AuthRepository,
     getActiveWalletsUseCase: GetActiveWalletsUseCase,
     private val createWalletUseCase: CreateWalletUseCase,
     private val updateWalletUseCase: UpdateWalletUseCase,
@@ -43,20 +49,33 @@ class SettingsViewModel @Inject constructor(
 
     private val userMessageFlow = MutableStateFlow<String?>(null)
     private val isBackupBusyFlow = MutableStateFlow(false)
+    private val isAccountBusyFlow = MutableStateFlow(false)
+    private val passwordUpdatedSuccessFlow = MutableStateFlow(false)
     private val requiresRestartFlow = MutableStateFlow(false)
+
+    private val accountFlow = combine(
+        authRepository.observeAuthSession(),
+        isAccountBusyFlow,
+        passwordUpdatedSuccessFlow,
+    ) { session, isAccountBusy, pwUpdated ->
+        Triple(session.activeProfile, isAccountBusy, pwUpdated)
+    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         financialPreferencesRepository.observeSettings(),
         getActiveWalletsUseCase(),
-        isBackupBusyFlow,
-        requiresRestartFlow,
+        accountFlow,
+        combine(isBackupBusyFlow, requiresRestartFlow) { busy, restart -> busy to restart },
         userMessageFlow,
-    ) { settings, wallets, isBackupBusy, requiresRestart, message ->
+    ) { settings, wallets, (profile, isAccountBusy, pwUpdated), (isBackupBusy, requiresRestart), message ->
         SettingsUiState(
             settings = settings,
             wallets = wallets,
+            accountProfile = profile,
             isLoading = false,
             isBackupBusy = isBackupBusy,
+            isAccountBusy = isAccountBusy,
+            passwordUpdatedSuccess = pwUpdated,
             requiresAppRestartAfterRestore = requiresRestart,
             userMessage = message,
         )
@@ -173,6 +192,54 @@ class SettingsViewModel @Inject constructor(
                 userMessageFlow.value = err.message ?: "Gagal memulihkan cadangan database."
             }
             isBackupBusyFlow.value = false
+        }
+    }
+
+    fun updateAccountProfile(displayName: String, email: String) {
+        if (isAccountBusyFlow.value) return
+        viewModelScope.launch {
+            isAccountBusyFlow.value = true
+            runCatching {
+                authRepository.updateProfile(displayName = displayName, email = email)
+            }.onSuccess { updated ->
+                userMessageFlow.value = "Profil diperbarui: ${updated.displayName}."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal memperbarui profil akun."
+            }
+            isAccountBusyFlow.value = false
+        }
+    }
+
+    fun changeAccountPassword(newPassword: String, confirmPassword: String) {
+        if (isAccountBusyFlow.value) return
+        if (newPassword != confirmPassword) {
+            userMessageFlow.value = "Konfirmasi password baru tidak cocok."
+            return
+        }
+        viewModelScope.launch {
+            isAccountBusyFlow.value = true
+            runCatching {
+                authRepository.changePassword(newPassword)
+            }.onSuccess {
+                passwordUpdatedSuccessFlow.value = true
+                userMessageFlow.value = "Password berhasil diperbarui."
+            }.onFailure { err ->
+                userMessageFlow.value = err.message ?: "Gagal memperbarui password."
+            }
+            isAccountBusyFlow.value = false
+        }
+    }
+
+    fun consumePasswordUpdated() {
+        passwordUpdatedSuccessFlow.value = false
+    }
+
+    fun logout() {
+        if (isAccountBusyFlow.value) return
+        viewModelScope.launch {
+            isAccountBusyFlow.value = true
+            runCatching { authRepository.logout() }
+            isAccountBusyFlow.value = false
         }
     }
 

@@ -9,9 +9,11 @@ import com.example.catatrapi.data.repository.NetWorthSnapshotRepositoryImpl
 import com.example.catatrapi.data.repository.PortfolioRepositoryImpl
 import com.example.catatrapi.data.repository.RecurringTransactionRepositoryImpl
 import com.example.catatrapi.data.repository.SavingGoalRepositoryImpl
+import com.example.catatrapi.data.repository.SupabaseAuthRepositoryImpl
 import com.example.catatrapi.data.repository.TransactionRepositoryImpl
 import com.example.catatrapi.data.repository.WalletRepositoryImpl
 import com.example.catatrapi.domain.repository.AlertNotificationSink
+import com.example.catatrapi.domain.repository.AuthRepository
 import com.example.catatrapi.domain.repository.CategoryBudgetRepository
 import com.example.catatrapi.domain.repository.FinancialAllocationProvider
 import com.example.catatrapi.domain.repository.FinancialPreferencesRepository
@@ -41,5 +43,6 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindRecurringTransactionRepository(impl: RecurringTransactionRepositoryImpl): RecurringTransactionRepository
     @Binds @Singleton abstract fun bindCryptoCipher(impl: KeystoreCryptoManager): CryptoCipher
     @Binds @Singleton abstract fun bindFinancialPreferencesRepository(impl: EncryptedPreferencesDataStore): FinancialPreferencesRepository
+    @Binds @Singleton abstract fun bindAuthRepository(impl: SupabaseAuthRepositoryImpl): AuthRepository
     @Binds @Singleton abstract fun bindAlertNotificationSink(impl: NotificationHelper): AlertNotificationSink
 }

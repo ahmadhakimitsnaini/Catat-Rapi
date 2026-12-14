@@ -31,8 +31,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,6 +99,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.catatColors
+    val coroutineScope = rememberCoroutineScope()
     var showAutoSweepDialog by remember { mutableStateOf(false) }
     var isBalanceHidden by rememberSaveable { mutableStateOf(false) }
 
@@ -117,7 +120,7 @@ fun DashboardScreen(
             .background(colors.background),
     ) {
         CatatRapiTopAppBar(
-            title = "Beranda",
+            title = uiState.userFirstName?.let { "Halo, $it" } ?: "Beranda",
             trailingIconRes = R.drawable.ic_lucide_settings,
             trailingContentDescription = "Pengaturan",
             onTrailingClick = onOpenSettings,
@@ -182,9 +185,34 @@ fun DashboardScreen(
                         QuickActionsSection(
                             canAutoSweep = uiState.autoSweepPlan.canExecute,
                             canTransfer = uiState.wallets.size >= 2,
-                            onAutoSweepClick = { showAutoSweepDialog = true },
+                            onAutoSweepClick = {
+                                if (uiState.autoSweepPlan.canExecute) {
+                                    showAutoSweepDialog = true
+                                } else {
+                                    val hint = if (uiState.topGoals.isEmpty()) {
+                                        "Buat target tabungan aktif terlebih dahulu untuk menggunakan Auto-Sweep."
+                                    } else {
+                                        "Belum ada surplus di atas buffer Auto-Sweep untuk dialokasikan ke target."
+                                    }
+                                    coroutineScope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(hint)
+                                    }
+                                }
+                            },
                             onBuyAssetClick = onOpenPortfolioTab,
-                            onTransferClick = onQuickTransferClick,
+                            onTransferClick = {
+                                if (uiState.wallets.size >= 2) {
+                                    onQuickTransferClick()
+                                } else {
+                                    coroutineScope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(
+                                            "Tambahkan minimal 2 dompet di tab Arus Kas atau Pengaturan untuk transfer antar dompet.",
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
 
@@ -441,8 +469,8 @@ private fun QuickActionTile(
         modifier = modifier
             .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.45f),
+            .clickable(onClick = onClick)
+            .alpha(if (enabled) 1f else 0.55f),
     ) {
         Column(
             modifier = Modifier

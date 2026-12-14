@@ -1,0 +1,17 @@
+<resources>
+    <!-- Android 12+ (API 31+) Native System Splash Screen Theme (Dark #0B0B0D + Lime #B2F45B) -->
+    <style name="Theme.CatatRapi" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#B2F45B</item>
+        <item name="colorPrimaryVariant">#0B0B0D</item>
+        <item name="colorOnPrimary">#11130F</item>
+        <item name="colorSecondary">#B3A3FF</item>
+        <item name="colorSecondaryVariant">#8673D5</item>
+        <item name="colorOnSecondary">#11130F</item>
+        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:statusBarColor">#0B0B0D</item>
+        <item name="android:navigationBarColor">#0B0B0D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#0B0B0D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_brand</item>
+    </style>
+</resources>

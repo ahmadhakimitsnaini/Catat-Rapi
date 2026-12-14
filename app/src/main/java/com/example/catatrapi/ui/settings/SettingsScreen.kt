@@ -95,6 +95,10 @@ fun SettingsScreen(
     onArchiveWallet: (Long) -> Unit,
     onExportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
     onImportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
+    onUpdateAccountProfile: (displayName: String, email: String) -> Unit = { _, _ -> },
+    onChangeAccountPassword: (newPassword: String, confirmPassword: String) -> Unit = { _, _ -> },
+    onConsumePasswordUpdated: () -> Unit = {},
+    onLogout: () -> Unit = {},
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -104,6 +108,7 @@ fun SettingsScreen(
     var showBufferSheet by remember { mutableStateOf(false) }
     var showWalletsSheet by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
+    var showAccountSheet by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var showWalletFormDialog by remember { mutableStateOf(false) }
     var archivingWallet by remember { mutableStateOf<Wallet?>(null) }
@@ -175,8 +180,9 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // 1. Kartu Lime: Akun opsional (placeholder sementara sesuai keputusan user)
+                // 1. Kartu Lime: Profil akun Supabase & pintasan Kelola Akun (ganti nama, email, password, keluar)
                 item {
+                    val profile = uiState.accountProfile
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = colors.lime,
@@ -184,8 +190,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .clickable {
-                                infoDialog = "Akun Opsional (Segera Hadir)" to
-                                    "Saat ini CatatRapi beroperasi 100% lokal tanpa akun agar privasi penuh tetap di perangkatmu. Untuk memindahkan atau mencadangkan data, gunakan fitur Ekspor / impor terenkripsi di bawah."
+                                showAccountSheet = true
                             },
                     ) {
                         Column(
@@ -200,30 +205,35 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_lucide_wallet),
+                                    painter = painterResource(id = R.drawable.ic_lucide_notebook_pen),
                                     contentDescription = null,
                                     tint = colors.onAccent,
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "CatatRapi",
+                                        text = profile?.displayName ?: "CatatRapi",
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
                                         ),
                                         color = colors.onAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "Akun opsional · data lokal terenkripsi",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
+                                        text = profile?.email?.let { "$it · data lokal terenkripsi" }
+                                            ?: "Data lokal terenkripsi",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontWeight = FontWeight.Medium,
                                         ),
                                         color = colors.onAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                             Text(
-                                text = "Kelola akun & cadangan lokal.",
+                                text = "Kelola akun (ganti nama, password & cadangan lokal).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onAccent,
                             )
@@ -417,6 +427,20 @@ fun SettingsScreen(
                     Text("Batal", color = colors.muted)
                 }
             },
+        )
+    }
+
+    if (showAccountSheet) {
+        AccountManagementSheet(
+            profile = uiState.accountProfile,
+            isBusy = uiState.isAccountBusy,
+            passwordUpdatedSuccess = uiState.passwordUpdatedSuccess,
+            onConsumePasswordUpdated = onConsumePasswordUpdated,
+            onDismiss = { showAccountSheet = false },
+            onUpdateProfile = onUpdateAccountProfile,
+            onChangePassword = onChangeAccountPassword,
+            onOpenEncryptedBackup = { showBackupSheet = true },
+            onLogout = onLogout,
         )
     }
 

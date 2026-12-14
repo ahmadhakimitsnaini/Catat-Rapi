@@ -7,7 +7,7 @@
         <item name="colorSecondary">#B3A3FF</item>
         <item name="colorSecondaryVariant">#8673D5</item>
         <item name="colorOnSecondary">#11130F</item>
-        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:windowBackground">@drawable/bg_splash_window</item>
         <item name="android:statusBarColor">#0B0B0D</item>
         <item name="android:navigationBarColor">#0B0B0D</item>
         <item name="android:windowLightStatusBar">false</item>

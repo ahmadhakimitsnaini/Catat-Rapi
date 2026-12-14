@@ -51,6 +51,7 @@ import com.example.catatrapi.domain.model.Transaction
 import com.example.catatrapi.domain.model.TransactionType
 import com.example.catatrapi.ui.analytics.AnalyticsScreen
 import com.example.catatrapi.ui.analytics.AnalyticsViewModel
+import com.example.catatrapi.ui.auth.AuthScreen
 import com.example.catatrapi.ui.cashflow.CashflowScreen
 import com.example.catatrapi.ui.cashflow.CashflowViewModel
 import com.example.catatrapi.ui.cashflow.TransactionFormSheet
@@ -86,7 +87,10 @@ fun CatatRapiAppRoot(
     var isOnboardingInProgress by rememberSaveable { mutableStateOf(false) }
     var onboardingCompletedManually by rememberSaveable { mutableStateOf(false) }
 
-    if (entryState == AppEntryState.NeedsOnboarding && !onboardingCompletedManually) {
+    if (entryState == AppEntryState.NeedsAuth) {
+        isOnboardingInProgress = false
+        onboardingCompletedManually = false
+    } else if (entryState == AppEntryState.NeedsOnboarding && !onboardingCompletedManually) {
         isOnboardingInProgress = true
     }
 
@@ -98,6 +102,9 @@ fun CatatRapiAppRoot(
             ) {
                 CircularProgressIndicator(color = MaterialTheme.catatColors.lime)
             }
+        }
+        entryState == AppEntryState.NeedsAuth -> {
+            AuthScreen()
         }
         (entryState == AppEntryState.NeedsOnboarding || isOnboardingInProgress) && !onboardingCompletedManually -> {
             OnboardingScreen(
@@ -468,6 +475,10 @@ fun MainScaffold(
                     onArchiveWallet = settingsViewModel::archiveWallet,
                     onExportEncryptedBackup = settingsViewModel::exportEncryptedBackup,
                     onImportEncryptedBackup = settingsViewModel::importEncryptedBackup,
+                    onUpdateAccountProfile = settingsViewModel::updateAccountProfile,
+                    onChangeAccountPassword = settingsViewModel::changeAccountPassword,
+                    onConsumePasswordUpdated = settingsViewModel::consumePasswordUpdated,
+                    onLogout = settingsViewModel::logout,
                     onConsumeMessage = settingsViewModel::consumeUserMessage,
                 )
             }
