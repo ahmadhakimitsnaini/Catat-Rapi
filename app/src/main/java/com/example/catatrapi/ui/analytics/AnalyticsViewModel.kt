@@ -1,11 +1,14 @@
 package com.example.catatrapi.ui.analytics
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.catatrapi.data.local.export.MonthlyReportExporter
 import com.example.catatrapi.domain.model.AnalyticsReport
 import com.example.catatrapi.domain.model.CashflowChartGranularity
 import com.example.catatrapi.domain.model.NetWorthRange
 import com.example.catatrapi.domain.usecase.BuildAnalyticsReportUseCase
+import com.example.catatrapi.domain.usecase.PrepareMonthlyReportExportUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.YearMonth
 import javax.inject.Inject
@@ -15,25 +18,31 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class AnalyticsUiState(
     val isLoading: Boolean = true,
+    val isExporting: Boolean = false,
     val report: AnalyticsReport = AnalyticsReport(),
+    val userMessage: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val buildAnalyticsReportUseCase: BuildAnalyticsReportUseCase,
+    private val prepareMonthlyReportExportUseCase: PrepareMonthlyReportExportUseCase,
+    private val monthlyReportExporter: MonthlyReportExporter,
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.now())
     private val granularityFlow = MutableStateFlow(CashflowChartGranularity.WEEKLY)
     private val netWorthRangeFlow = MutableStateFlow(NetWorthRange.ONE_MONTH)
+    private val isExportingFlow = MutableStateFlow(false)
+    private val userMessageFlow = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<AnalyticsUiState> = combine(
+    private val reportFlow = combine(
         selectedMonthFlow,
         granularityFlow,
         netWorthRangeFlow,
@@ -44,12 +53,20 @@ class AnalyticsViewModel @Inject constructor(
             selectedMonth = month,
             granularity = granularity,
             netWorthRange = range,
-        ).map { report ->
-            AnalyticsUiState(
-                isLoading = false,
-                report = report,
-            )
-        }
+        )
+    }
+
+    val uiState: StateFlow<AnalyticsUiState> = combine(
+        reportFlow,
+        isExportingFlow,
+        userMessageFlow,
+    ) { report, isExporting, message ->
+        AnalyticsUiState(
+            isLoading = false,
+            isExporting = isExporting,
+            report = report,
+            userMessage = message,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -70,5 +87,40 @@ class AnalyticsViewModel @Inject constructor(
 
     fun onSelectNetWorthRange(range: NetWorthRange) {
         netWorthRangeFlow.value = range
+    }
+
+    fun exportMonthlyReportCsv(uri: Uri) {
+        exportReport(uri = uri, isPdf = false)
+    }
+
+    fun exportMonthlyReportPdf(uri: Uri) {
+        exportReport(uri = uri, isPdf = true)
+    }
+
+    fun consumeUserMessage() {
+        userMessageFlow.value = null
+    }
+
+    private fun exportReport(uri: Uri, isPdf: Boolean) {
+        if (isExportingFlow.value) return
+        val currentReport = uiState.value.report
+        viewModelScope.launch {
+            isExportingFlow.value = true
+            runCatching {
+                val exportData = prepareMonthlyReportExportUseCase(currentReport)
+                if (isPdf) {
+                    monthlyReportExporter.exportPdf(uri = uri, data = exportData)
+                } else {
+                    monthlyReportExporter.exportCsv(uri = uri, data = exportData)
+                }
+            }.onSuccess {
+                val formatLabel = if (isPdf) "PDF" else "CSV"
+                userMessageFlow.value = "Laporan ${currentReport.selectedMonth} berhasil diekspor ke $formatLabel."
+            }.onFailure { err ->
+                val formatLabel = if (isPdf) "PDF" else "CSV"
+                userMessageFlow.value = err.message ?: "Gagal mengekspor laporan $formatLabel."
+            }
+            isExportingFlow.value = false
+        }
     }
 }

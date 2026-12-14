@@ -174,7 +174,7 @@ flowchart TD
 
 ## 6. Skema Database (Room ERD)
 
-Seluruh nominal uang disimpan sebagai `Long` (Rupiah) dan kuantitas/harga aset sebagai `BigDecimal` (disimpan sebagai `TEXT` melalui `TypeConverter`) untuk menghindari galat *floating-point*.
+Seluruh nominal uang, kuantitas, dan harga aset disimpan sebagai `BigDecimal` (dipetakan ke `TEXT` di SQLite melalui `BigDecimalTypeConverter`) untuk menghindari galat *floating-point*, sedangkan ID dan *timestamp* menggunakan `Long`.
 
 ```mermaid
 erDiagram
@@ -190,7 +190,7 @@ erDiagram
         Long id PK
         String name
         String type "CASH | BANK | EWALLET"
-        Long balance
+        BigDecimal balance
         Boolean is_archived
         Long created_at
     }
@@ -200,8 +200,8 @@ erDiagram
         Long wallet_id FK
         Long to_wallet_id FK "Nullable (TRANSFER)"
         String type "INCOME | EXPENSE | TRANSFER | INVESTMENT_BUY | INVESTMENT_SELL"
-        Long amount
-        Long fee "Default 0"
+        BigDecimal amount
+        BigDecimal fee "Default 0"
         String category
         String note
         Long occurred_at
@@ -211,7 +211,7 @@ erDiagram
     SavingGoals {
         Long id PK
         String name
-        Long target_amount
+        BigDecimal target_amount
         Long deadline
         Int priority
         String status "ON_TRACK | DELAYED | ACHIEVED"
@@ -223,7 +223,7 @@ erDiagram
         Long id PK
         Long goal_id FK
         Long wallet_id FK
-        Long amount "+Deposit / -Withdraw"
+        BigDecimal amount "+Deposit / -Withdraw"
         String type "DEPOSIT | WITHDRAW | AUTO_SWEEP"
         Long created_at
     }
@@ -249,8 +249,8 @@ erDiagram
         String type "BUY | SELL"
         BigDecimal quantity
         BigDecimal price
-        Long fee
-        Long realized_pl
+        BigDecimal fee
+        BigDecimal realized_pl
         Long created_at
     }
 
@@ -258,7 +258,7 @@ erDiagram
         Long id PK
         String category
         String year_month "YYYY-MM"
-        Long limit_amount
+        BigDecimal limit_amount
         Boolean notified_80
         Boolean notified_100
         Long updated_at
@@ -268,7 +268,7 @@ erDiagram
         Long id PK
         Long wallet_id FK
         String type "INCOME | EXPENSE"
-        Long amount
+        BigDecimal amount
         String category
         String note
         String frequency "DAILY | WEEKLY | MONTHLY"
@@ -280,9 +280,9 @@ erDiagram
 
     NetWorthSnapshots {
         Long date PK "Epoch Day"
-        Long cash
-        Long investment
-        Long net_worth
+        BigDecimal cash
+        BigDecimal investment
+        BigDecimal net_worth
     }
 ```
 

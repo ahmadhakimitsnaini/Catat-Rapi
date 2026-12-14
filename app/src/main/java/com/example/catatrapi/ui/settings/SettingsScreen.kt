@@ -1,5 +1,8 @@
 package com.example.catatrapi.ui.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,12 +54,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.catatrapi.BuildConfig
 import com.example.catatrapi.R
+import com.example.catatrapi.data.local.export.EncryptedDatabaseBackupManager
+import com.example.catatrapi.data.local.security.BackupEnvelopeCipher
 import com.example.catatrapi.domain.model.FinancialSettings
 import com.example.catatrapi.domain.model.Wallet
 import com.example.catatrapi.domain.model.WalletType
@@ -90,6 +96,8 @@ fun SettingsScreen(
     onCreateWallet: (String, WalletType, BigDecimal) -> Unit,
     onUpdateWallet: (Long, String, WalletType) -> Unit,
     onArchiveWallet: (Long) -> Unit,
+    onExportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
+    onImportEncryptedBackup: (Uri, String) -> Unit = { _, _ -> },
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -97,11 +105,36 @@ fun SettingsScreen(
     var showBiometricSheet by remember { mutableStateOf(false) }
     var showBufferSheet by remember { mutableStateOf(false) }
     var showWalletsSheet by remember { mutableStateOf(false) }
+    var showBackupSheet by remember { mutableStateOf(false) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var pendingImportPassphrase by remember { mutableStateOf<String?>(null) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var showWalletFormDialog by remember { mutableStateOf(false) }
     var archivingWallet by remember { mutableStateOf<Wallet?>(null) }
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+        onResult = { uri ->
+            val passphrase = pendingExportPassphrase
+            pendingExportPassphrase = null
+            if (uri != null && passphrase != null) {
+                onExportEncryptedBackup(uri, passphrase)
+            }
+        },
+    )
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            val passphrase = pendingImportPassphrase
+            pendingImportPassphrase = null
+            if (uri != null && passphrase != null) {
+                onImportEncryptedBackup(uri, passphrase)
+            }
+        },
+    )
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let { msg ->
@@ -283,7 +316,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Kartu Bawah: Ekspor/Impor (Placeholder) & Privasi
+                // 3. Kartu Bawah: Ekspor/Impor Terenkripsi (NFR-S5) & Privasi
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -297,12 +330,9 @@ fun SettingsScreen(
                             SettingsInfoRow(
                                 iconRes = R.drawable.ic_lucide_lock_keyhole,
                                 title = "Ekspor / impor terenkripsi",
-                                subtitle = "Cadangan lokal dengan frasa sandi",
-                                trailingValue = null,
-                                onClick = {
-                                    infoDialog = "Ekspor / Impor Terenkripsi (Segera Hadir)" to
-                                        "Fitur ekspor & impor berkas cadangan lokal berenkripsi frasa sandi sedang disiapkan pada sprint berikutnya."
-                                },
+                                subtitle = "Cadangan lokal AES-256 dengan frasa sandi",
+                                trailingValue = if (uiState.isBackupBusy) "Proses..." else null,
+                                onClick = { showBackupSheet = true },
                             )
                             SettingsInfoRow(
                                 iconRes = R.drawable.ic_lucide_shield_check,
@@ -370,6 +400,23 @@ fun SettingsScreen(
             },
             onArchiveWallet = { wallet ->
                 archivingWallet = wallet
+            },
+        )
+    }
+
+    if (showBackupSheet) {
+        EncryptedBackupSheet(
+            isBusy = uiState.isBackupBusy,
+            onDismiss = { showBackupSheet = false },
+            onRequestExport = { passphrase ->
+                showBackupSheet = false
+                pendingExportPassphrase = passphrase
+                exportBackupLauncher.launch(EncryptedDatabaseBackupManager.suggestedBackupFileName())
+            },
+            onRequestImport = { passphrase ->
+                showBackupSheet = false
+                pendingImportPassphrase = passphrase
+                importBackupLauncher.launch(arrayOf("*/*"))
             },
         )
     }
@@ -780,6 +827,160 @@ private fun ManageWalletsSheet(
                     .fillMaxWidth()
                     .padding(top = 4.dp),
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EncryptedBackupSheet(
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onRequestExport: (passphrase: String) -> Unit,
+    onRequestImport: (passphrase: String) -> Unit,
+) {
+    val colors = MaterialTheme.catatColors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isImportMode by remember { mutableStateOf(false) }
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.card,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = "Cadangan Terenkripsi (AES-256)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+            )
+            Text(
+                text = "Ekspor seluruh database ke berkas .crbak terenkripsi atau pulihkan dari cadangan lokal. Simpan frasa sandimu dengan aman karena tidak dapat dipulihkan jika lupa.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = !isImportMode,
+                    onClick = {
+                        isImportMode = false
+                        validationError = null
+                    },
+                    label = { Text("Ekspor Cadangan") },
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = isImportMode,
+                    onClick = {
+                        isImportMode = true
+                        validationError = null
+                    },
+                    label = { Text("Impor & Pulihkan") },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (isImportMode) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.error.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Perhatian: Impor akan menggantikan seluruh data lokal saat ini secara atomik dengan isi berkas cadangan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = passphrase,
+                onValueChange = {
+                    passphrase = it
+                    validationError = null
+                },
+                label = { Text("Frasa sandi cadangan") },
+                supportingText = {
+                    Text("Minimal ${BackupEnvelopeCipher.MIN_PASSPHRASE_LENGTH} karakter")
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!isImportMode) {
+                OutlinedTextField(
+                    value = confirmPassphrase,
+                    onValueChange = {
+                        confirmPassphrase = it
+                        validationError = null
+                    },
+                    label = { Text("Ulangi frasa sandi") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            validationError?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CatatRapiOutlinedButton(
+                    text = "Batal",
+                    onClick = onDismiss,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                )
+                CatatRapiFilledButton(
+                    text = if (isImportMode) "Pilih Berkas" else "Simpan Cadangan",
+                    enabled = !isBusy,
+                    onClick = {
+                        if (!isImportMode) {
+                            when {
+                                passphrase.length < BackupEnvelopeCipher.MIN_PASSPHRASE_LENGTH ->
+                                    validationError = "Frasa sandi minimal ${BackupEnvelopeCipher.MIN_PASSPHRASE_LENGTH} karakter."
+                                passphrase != confirmPassphrase ->
+                                    validationError = "Konfirmasi frasa sandi tidak cocok."
+                                else -> onRequestExport(passphrase)
+                            }
+                        } else {
+                            if (passphrase.isEmpty()) {
+                                validationError = "Masukkan frasa sandi untuk membuka cadangan."
+                            } else {
+                                onRequestImport(passphrase)
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
