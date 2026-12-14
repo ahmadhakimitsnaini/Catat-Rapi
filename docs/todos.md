@@ -199,11 +199,12 @@ Dokumen ini berisi daftar tugas (*todos*) terstruktur untuk seluruh tahap penger
 ---
 
 ### Sprint 10: Export Reports, Performance Benchmarking & Hardening
-- [ ] `[P2]` **DB-05:** Implementasi fitur ekspor laporan bulanan ke format **CSV** dan **PDF** menggunakan *Storage Access Framework* (SAF).
-- [ ] `[P2]` **NFR-S5:** Tambahkan fitur ekspor/impor cadangan database terenkripsi atas tindakan eksplisit pengguna.
+- [x] `[P2]` **DB-05:** Implementasi fitur ekspor laporan bulanan ke format **CSV** dan **PDF** menggunakan *Storage Access Framework* (SAF).
+- [x] `[P2]` **NFR-S5:** Tambahkan fitur ekspor/impor cadangan database terenkripsi atas tindakan eksplisit pengguna.
 - [ ] `[P0]` **Uji Performa (NFR-P1 s.d. NFR-P6):**
   - Uji *dataset* $10.000$ transaksi untuk memastikan waktu muat layar $\le 500\text{ ms}$ (**NFR-P2**), penyimpanan transaksi $< 200\text{ ms}$ (**NFR-P3**), *cold start* $< 2\text{ detik}$ (**NFR-P1**), dan *scrolling* $60\text{ fps}$ tanpa *jank* (**NFR-P5**).
 - [ ] `[P0]` **Keandalan & Privasi Akhir (NFR-R1 s.d. NFR-R6):**
   - Verifikasi seluruh *MigrationTest* dari versi skema awal hingga akhir (**NFR-R2**).
   - Pastikan cakupan unit test `UseCase` keuangan $> 90\%$ (**NFR-R3**).
   - Konfigurasi ProGuard / R8 untuk *release build* dan pastikan tidak ada pelaporan *crash* yang memuat nominal/isi transaksi (**NFR-R6, NFR-S7**).
+
